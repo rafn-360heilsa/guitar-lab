@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guitar lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a patient teacher's lesson book: one clear next step, then show, hear, try, check.
+   IDEA: a lesson book open on the music stand, with a lit strum grid you play along to.
+   PICTURE: the current step itself: big chord diagrams, the song chart, the lit strum grid.
+   COLOUR and TYPE: spruce ground, rosewood ink, stage-light orange for "now"; Barlow Condensed + Barlow.
+   LAYOUT: top nav, one column of steps under 760px wide, cards for tools; stacks on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#f2e8d5,#170d09);--panel:light-dark(#fffaf0,#24150e);--ink:light-dark(#2a150d,#f3e5cc);--mute:light-dark(#7a5a47,#b49a80);--line:light-dark(#e0cfb2,#3c271c);--hot:#ff5a1f;--wood:light-dark(#5b2a1c,#d7a26b);--ok:light-dark(#2f7a3a,#7fd08a);--bad:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",sans-serif;font-weight:700;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,6vw,48px)}h2{font-size:28px}h3{font-size:21px}
+button,select,input,textarea{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);cursor:pointer;font-weight:600}
+button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+button.pri{background:var(--hot);border-color:var(--hot);color:#fff}button.on{background:var(--wood);border-color:var(--wood);color:var(--bg)}
+a{color:inherit}.mute{color:var(--mute)}.small{font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.card{background:var(--panel);border:1.5px solid var(--line);border-radius:16px;padding:clamp(14px,3vw,22px)}
+.wrap{max-width:820px;margin:0 auto;padding:0 max(4vw,14px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1.5px solid var(--line)}
+header .wrap{display:flex;gap:10px;align-items:center;justify-content:space-between;min-height:58px;flex-wrap:wrap;padding-block:6px}
+.logo{font:700 24px "Barlow Condensed",sans-serif;text-decoration:none;white-space:nowrap}.logo i{color:var(--hot);font-style:normal}
+nav{display:flex;gap:2px;flex-wrap:wrap}nav a{padding:8px 10px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px}nav a.cur{background:var(--ink);color:var(--bg)}
+.qm{min-height:36px;padding:0 12px;font-size:14px}
+main{padding:22px 0 60px}@media(max-width:600px){header{position:static}}
+</style>
+<header><div class="wrap"><a class="logo" href="#home">Guitar <i>lab</i></a>
+<nav aria-label="Sections"><a href="#home" data-n="home">Lessons</a><a href="#songs" data-n="songs">Songs</a><a href="#practice" data-n="practice">Practice</a><a href="#tools" data-n="tools">Tools</a></nav>
+<div class="row" style="gap:6px"><button class="qm" id="live">🎙 Listen: off</button><button class="qm" id="quiet" aria-pressed="false">Quiet mode: off</button></div></div></header>
+
+<style>
+.steps{display:flex;gap:5px;margin:10px 0 18px}.steps i{flex:1;height:6px;border-radius:9px;background:var(--line)}.steps i.d{background:var(--wood)}.steps i.c{background:var(--hot)}
+.step{display:grid;gap:14px}.body b{font-weight:600}.body{margin:0}
+.dia{display:flex;gap:18px;flex-wrap:wrap;align-items:center}
+.cname{font:700 54px/1 "Barlow Condensed",sans-serif}
+.tips{margin:0;padding-left:20px}.tips li{margin:4px 0}
+.grid8{display:grid;gap:6px}
+.cell{border:2px solid var(--line);border-radius:12px;aspect-ratio:3/4;display:flex;flex-direction:column;align-items:center;justify-content:center;font:700 clamp(24px,5vw,38px)/1 "Barlow Condensed",sans-serif}
+.cell small{font:600 13px Barlow,sans-serif;color:var(--mute);margin-top:4px}.cell.gh{color:var(--line);border-style:dashed}
+.cell.lit{background:var(--hot);border-color:var(--hot);color:#fff}.cell.good{background:var(--ok)!important;border-color:var(--ok)!important;color:#fff}.cell.meh{background:#e0a100!important;border-color:#e0a100!important;color:#fff}.cell.bad{background:var(--bad)!important;border-color:var(--bad)!important;color:#fff}.cell.lit small{color:#fff}
+.bpm{font:700 46px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;min-width:2.4ch;text-align:center}
+.chart{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.bar{border:2px solid var(--line);border-radius:10px;padding:8px 6px;min-height:54px;display:flex;gap:4px;align-items:center;justify-content:space-around;font:700 20px "Barlow Condensed",sans-serif;text-align:center}
+.bar.now{border-color:var(--hot);background:color-mix(in srgb,var(--hot) 14%,transparent)}
+.now-next{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap}.nx{opacity:.6}
+.big-count{font:700 72px/1 "Barlow Condensed",sans-serif;color:var(--hot);min-height:72px}
+.opts{display:grid;gap:8px}.opts button{text-align:left;justify-content:flex-start}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+.feel{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.unit{margin-top:22px}.ls{display:grid;gap:8px;margin-top:10px}
+.li{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:12px;align-items:center;text-decoration:none;background:var(--panel);border:1.5px solid var(--line);border-radius:12px;padding:10px 14px}
+.li .ck{width:30px;height:30px;border-radius:50%;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-weight:700}
+.li.done .ck{background:var(--ok);border-color:var(--ok);color:var(--panel)}.li.next{border-color:var(--hot);border-width:2.5px}
+.hero{display:grid;gap:10px;border-color:var(--hot);border-width:2.5px}
+.meter{height:10px;border-radius:99px;background:var(--line);overflow:hidden}.meter i{display:block;height:100%;background:var(--hot)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.stat{border:1.5px solid var(--line);border-radius:12px;padding:10px 12px}.stat b{display:block;font:700 30px/1.1 "Barlow Condensed",sans-serif}
+.fig{position:relative;height:180px}.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.tutor{border-left:0;background:color-mix(in srgb,var(--wood) 10%,var(--panel))}
+.tutor .out{white-space:pre-wrap}
+textarea{width:100%;min-height:80px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);padding:10px}
+.songs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:12px}
+.songs a{text-decoration:none}.chip{display:inline-block;padding:1px 9px;border-radius:99px;border:1.5px solid var(--line);font-weight:600;font-size:14px;white-space:nowrap}
+.chords{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}.chords button{height:auto;padding:8px;display:grid;justify-items:center}
+input.num{width:96px;min-height:44px;padding:0 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg)}
+.timer{font:700 64px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+.sec-tabs{display:flex;gap:6px;flex-wrap:wrap}
+.hint{border:1.5px dashed var(--line);border-radius:12px;padding:10px 12px;font-size:15px}
+</style>
+<main><div class="wrap" id="view"><p class="mute">Loading your lessons…</p></div></main>
+<script src="config.js"></script>
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script src="live.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
