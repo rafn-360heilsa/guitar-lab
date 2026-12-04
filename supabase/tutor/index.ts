@@ -5,10 +5,10 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const OWNER = Deno.env.get("GL_OWNER_ID") ?? "7a65ac19-f290-43f5-99b6-3c66e5c73728";
 const FED = {
-  rule: Deno.env.get("ANTHROPIC_FEDERATION_RULE_ID") ?? "",
-  org: Deno.env.get("ANTHROPIC_ORGANIZATION_ID") ?? "",
-  svac: Deno.env.get("ANTHROPIC_SERVICE_ACCOUNT_ID") ?? "",
-  ws: Deno.env.get("ANTHROPIC_WORKSPACE_ID") ?? "",
+  rule: Deno.env.get("ANTHROPIC_FEDERATION_RULE_ID") ?? "fdrl_014PapXARbBYm8QMaAqhgJWS",
+  org: Deno.env.get("ANTHROPIC_ORGANIZATION_ID") ?? "e977a6c3-6efe-4d93-a4c3-caa8e1031f1e",
+  svac: Deno.env.get("ANTHROPIC_SERVICE_ACCOUNT_ID") ?? "svac_01Po1rdC6scNei1edFgJ37gw",
+  ws: Deno.env.get("ANTHROPIC_WORKSPACE_ID") ?? "wrkspc_011RGMDv9Z5ZPAmfQaqwLnc9",
 };
 const cors = {
   "access-control-allow-origin": "https://rafn-360heilsa.github.io",
@@ -70,7 +70,7 @@ Deno.serve(async (req) => {
   content.push({ type: "text", text: prompt });
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
-    headers: { authorization: "Bearer " + tok.t, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    headers: { authorization: "Bearer " + tok.t, "anthropic-version": "2026-10-21", "content-type": "application/json" },
     body: JSON.stringify({ model: "claude-sonnet-5-5", max_tokens: 700, messages: [{ role: "user", content }] }),
   });
   const j = await r.json().catch(() => ({}));
