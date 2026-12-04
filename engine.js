@@ -64,7 +64,7 @@ let voices=[];
 function strum(t,CH,chord,dir,capo,vel){const fs=chordFreqs(CH,chord,capo);let list=fs.map((f,i)=>[f,i]).filter(a=>a[0]);if(dir==="U")list=list.reverse().slice(0,4);
  voices.forEach(v=>{try{v.stop(t+0.01)}catch(e){}});voices=[];list.forEach(([f],j)=>voices.push(note(t+j*(dir==="U"?0.008:0.012),f,(vel||0.22)*(dir==="U"?0.7:1))))}
 function mutedStrum(t,dir){const len=Math.floor(ctx.sampleRate*0.05),b=ctx.createBuffer(1,len,ctx.sampleRate),d=b.getChannelData(0);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,3);const s=ctx.createBufferSource();s.buffer=b;const f=ctx.createBiquadFilter();f.type="bandpass";f.frequency.value=dir==="U"?2500:1600;const g=ctx.createGain();g.gain.value=dir==="U"?0.35:0.5;s.connect(f).connect(g).connect(master);s.start(t)}
-function click(t,level,live){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=live?1900:level===2?1600:level===1?1100:800;const v=level===2?0.35:level===1?0.22:0.05;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(0.0001,t+0.05);o.connect(g).connect(master);o.start(t);o.stop(t+0.06)}
+function click(t,level,live){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=live?1900:level===2?1600:level===1?1100:800;const v=level===2?0.35:level===1?0.22:0.05;g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(v,t+0.004);g.gain.exponentialRampToValueAtTime(0.0001,t+0.055);o.connect(g).connect(master);o.start(t);o.stop(t+0.07)}
 function tone(freq){ac();note(ctx.currentTime+0.02,freq,0.5)}
 
 /* Player: pattern + bars + clicks, with a visual callback per cell */

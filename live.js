@@ -15,23 +15,39 @@ L.start=async()=>{if(L.on)return true;ctx=E.ac();sr=ctx.sampleRate;bufLen=sr*4;b
  try{await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code],{type:"application/javascript"})));node=new AudioWorkletNode(ctx,"gl-tap");node.port.onmessage=e=>push(e.data.d,e.data.f)}
  catch(e){node=ctx.createScriptProcessor(1024,1,1);node.onaudioprocess=ev=>push(ev.inputBuffer.getChannelData(0).slice(0),Math.round(ev.playbackTime*sr)-1024)}
  const mute=ctx.createGain();mute.gain.value=0;src.connect(node);node.connect(mute).connect(ctx.destination);
- writeAbs=0;procAbs=0;prev=null;fluxHist=[];L.on=true;L.t0=null;return true};
+ writeAbs=0;procAbs=0;prev=null;fluxHist=[];det=null;frameOffset=null;L.on=true;L.t0=null;return true};
 L.stop=()=>{if(!L.on)return;L.on=false;try{src.disconnect();node.disconnect()}catch(e){}stream&&stream.getTracks().forEach(t=>t.stop())};
 let frameOffset=null;
 function push(d,f){if(frameOffset===null){frameOffset=f-0;writeAbs=f;procAbs=f}
  if(f!==writeAbs){writeAbs=f;if(procAbs<f-bufLen/2)procAbs=f}
  for(let i=0;i<d.length;i++)buf[(writeAbs+i)%bufLen]=d[i];writeAbs+=d.length;
- let lvl=0;for(let i=0;i<d.length;i++)lvl=Math.max(lvl,Math.abs(d[i]));emit("level",lvl);
- while(writeAbs-procAbs>=N){step(procAbs);procAbs+=H}
- const now=writeAbs/sr;if(now-chordT>0.1&&cands){chordT=now;chordFrame()}if(now-pitchT>0.09&&L.listeners.pitch.length){pitchT=now;pitchFrame()}}
+  while(writeAbs-procAbs>=N){step(procAbs);procAbs+=H}
+ const now=writeAbs/sr;if(now-chordT>0.1&&cands){chordT=now;chordFrame()}if(now-pitchT>0.045&&L.listeners.pitch.length){pitchT=now;pitchFrame()}}
 function slice(start,n){const x=new Float32Array(n);for(let i=0;i<n;i++)x[i]=buf[((start+i)%bufLen+bufLen)%bufLen];return x}
-function step(a){const x=slice(a,N);const re=new Float32Array(N),im=new Float32Array(N);for(let i=0;i<N;i++)re[i]=x[i]*(0.5-0.5*Math.cos(2*Math.PI*i/(N-1)));fftIn(re,im);
- const lo=Math.floor(60*N/sr),hi=Math.floor(7000*N/sr),c1=Math.floor(CLICK_LO*N/sr),c2=Math.ceil(CLICK_HI*N/sr);const m=new Float32Array(hi);for(let k=lo;k<hi;k++)m[k]=Math.log1p(10*Math.hypot(re[k],im[k]));
- let s=0;if(prev)for(let k=lo;k<hi;k++){if(k>=c1&&k<=c2)continue;const dd=m[k]-prev[k];if(dd>0)s+=dd}prev=m;
- fluxHist.push({t:(a+N/2)/sr,s});if(fluxHist.length>60)fluxHist.shift();noise.push(s);if(noise.length>600)noise.shift();const n=fluxHist.length;if(n<12)return;
- const i=n-4,v=fluxHist[i].s;for(let j=i-3;j<=i+3;j++)if(j!==i&&fluxHist[j].s>v)return;
- const w=fluxHist.slice(Math.max(0,n-50),n).map(o=>o.s).sort((p,q)=>p-q);const med=w[w.length>>1],p90=w[Math.floor(w.length*0.9)];
- const ns=noise.slice().sort((p,q)=>p-q),nf=ns[Math.floor(ns.length*0.2)]||0;const thr=Math.max(med+0.35*(p90-med),nf*2.2+(L.floor||1.5));if(v<thr)return;const t=fluxHist[i].t;if(t-lastOn<0.07)return;lastOn=t;L.count=(L.count||0)+1;emit("onset",{t,s:v,thr})}
+/* Strum detector: pure, so it can be tested offline. Feed frames of N samples every H samples.
+   A strum is a broadband attack: energy must jump in several frequency bands at once, loud enough to pass the gate.
+   The metronome click lives in one narrow band (CLICK_LO..CLICK_HI), which is left out. */
+const EDGES=[80,250,600,1400,2400,4000,8000];
+function Det(sr){this.sr=sr;this.h=[];this.lev=[];this.amb=0.002;this.k=0;this.last=-1;this.strum=0;this.cal=false;
+ this.win=Float32Array.from({length:N},(_,i)=>0.5-0.5*Math.cos(2*Math.PI*i/(N-1)));
+ this.bins=[];for(let i=0;i<EDGES.length-1;i++){let lo=Math.max(2,Math.round(EDGES[i]*N/sr)),hi=Math.round(EDGES[i+1]*N/sr);this.bins.push([lo,hi])}
+ this.c1=Math.floor((CLICK_LO-250)*N/sr);this.c2=Math.ceil((CLICK_HI+250)*N/sr)}
+Det.prototype.gate=function(){return this.cal?Math.max(0.006,this.amb*3):Math.max(0.02,Math.min(this.amb*4,0.05),this.strum*0.3)};
+Det.prototype.push=function(x,t){const re=new Float32Array(N),im=new Float32Array(N),w=this.win;for(let i=0;i<N;i++)re[i]=x[i]*w[i];fftIn(re,im);
+ const B=this.bins.length,e=new Float32Array(B);let tot=0,ck=0;
+ for(let b=0;b<B;b++){const [lo,hi]=this.bins[b];let s=0;for(let k=lo;k<hi;k++){const p=re[k]*re[k]+im[k]*im[k];if(k>=this.c1&&k<=this.c2){ck+=p;continue}s+=p}e[b]=s;tot+=s}
+ const sc=(N/4)*(N/4),lev=Math.sqrt(tot/sc),g=this.gate();if(!this.ab)this.ab=Float32Array.from(e);const ab=this.ab,K=this.epsK||3;for(let b=0;b<B;b++)ab[b]=Math.min(e[b],ab[b]*1.00003+1e-12);
+ let str=0,nb=0,hf=0,top=0,all=0;const n0=this.h.length;if(n0>=4){const r1=this.h[n0-3].e,r2=this.h[n0-4].e;for(let b=0;b<B;b++){const eps=K*ab[b]+2.5e-7*sc,d=Math.min(18,10*Math.log10((e[b]+eps)/(Math.max(r1[b],r2[b])+eps)));if(d>0){all+=d;if(b>=B-3){hf+=d;if(b>=B-2)top=Math.max(top,d)}else str+=0.3*d;if(d>=3)nb++}}str+=hf}
+ this.h.push({t,e,lev,str,nb,hf,top,all});if(this.h.length>80)this.h.shift();this.lev.push(lev);if(this.lev.length>2200)this.lev.shift();
+ if(++this.k%40===0){const q=Float32Array.from(this.lev).sort();this.amb=Math.max(0.0005,q[Math.floor(q.length*0.1)])}
+ this.cur=lev;const n=this.h.length;if(n<16)return null;const i=n-5,c=this.h[i],v=c.str;if(!((c.hf>=(this.thr||7)&&c.top>=(this.topMin||4))||(c.nb>=4&&c.all>=18)))return null;
+ for(let j=i-4;j<=i+4;j++)if(j!==i&&this.h[j].str>v)return null;
+ let pk=0;for(let j=i-1;j<n;j++)pk=Math.max(pk,this.h[j].lev);if(pk<g)return null;
+ let tt=c.t;for(let j=i-1;j>=i-4;j--){if(this.h[j].str>=v*0.5)tt=this.h[j].t;else break}
+ if(tt-this.last<0.08)return null;this.last=tt;return{t:tt,s:v,lev:pk,hf:c.hf}};
+let det=null;
+L.gate=()=>det?det.gate():0.012;L.ambient=()=>det?det.amb:0;L.Det=Det;
+function step(a){if(!det||det.sr!==sr)det=new Det(sr);det.strum=L.strum||0;det.cal=!!L.cal;const o=det.push(slice(a,N),(a+N/2)/sr);emit("level",{lev:det.cur,gate:det.gate()});if(o){L.count=(L.count||0)+1;emit("onset",o)}}
 function fftIn(re,im){const n=re.length;for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
  for(let len=2;len<=n;len<<=1){const a=-2*Math.PI/len,wr=Math.cos(a),wi=Math.sin(a);for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let k=0;k<len/2;k++){const h=i+k+len/2,vr=re[h]*cr-im[h]*ci,vi=re[h]*ci+im[h]*cr;re[h]=re[i+k]-vr;im[h]=im[i+k]-vi;re[i+k]+=vr;im[i+k]+=vi;const nr=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=nr}}}}
 function chordFrame(){const n=8192;const x=slice(writeAbs-n,n);let e=0;for(let i=0;i<n;i++)e+=x[i]*x[i];if(e/n<1e-6){emit("chord",{n:null});return}
@@ -39,17 +55,20 @@ function chordFrame(){const n=8192;const x=slice(writeAbs-n,n);let e=0;for(let i
  for(let k=1;k<n/2;k++){const f=k*sr/n;if(f<75||f>1100)continue;const pc=((Math.round(12*Math.log2(f/440)+69)%12)+12)%12;c[pc]+=re[k]*re[k]+im[k]*im[k]}let t=0;for(const v of c)t+=v;if(t>0)for(let i=0;i<12;i++)c[i]/=t;
  let best=null,bs=-1,cl=0;cands.forEach(({n:nm,T})=>{let dot=0,cn=0,en=0;for(let p=0;p<12;p++){if(T.has(p)){dot+=c[p];en+=c[p]}cn+=c[p]*c[p]}const cos=dot/Math.sqrt(cn*T.size||1);if(cos>bs){bs=cos;best=nm;cl=en}});
  emit("chord",{n:best,score:bs,clarity:cl})}
-function pitchFrame(){const n=4096;const x=slice(writeAbs-n,n);let e=0;for(let i=0;i<n;i++)e+=x[i]*x[i];if(e/n<2e-5){emit("pitch",null);return}
- const minLag=Math.floor(sr/450),maxLag=Math.floor(sr/65),W=n-maxLag;const d=new Float32Array(maxLag+1);
- for(let tau=minLag-1;tau<=maxLag;tau++){let s=0;for(let i=0;i<W;i+=2){const v=x[i]-x[i+tau];s+=v*v}d[tau]=s}
- let run=0,cm=new Float32Array(maxLag+1);for(let tau=1;tau<=maxLag;tau++){run+=d[tau]||0;cm[tau]=tau>=minLag&&run>0?d[tau]*tau/run:1}
- let tau=-1;for(let k=minLag;k<maxLag;k++)if(cm[k]<0.15&&cm[k]<cm[k+1]){tau=k;break}if(tau<0){emit("pitch",null);return}
- const a=cm[tau-1],b=cm[tau],c=cm[tau+1],sh=(a-c)/(2*(a-2*b+c)||1);emit("pitch",{f:sr/(tau+(isFinite(sh)?sh:0))})}
+function pitchFrame(){const dec=Math.max(1,Math.round(sr/24000)),fs=sr/dec,n=4096;const raw=slice(writeAbs-n*dec,n*dec);const x=new Float32Array(n);let e=0;
+ for(let i=0;i<n;i++){let v=0;for(let j=0;j<dec;j++)v+=raw[i*dec+j];x[i]=v/dec;e+=x[i]*x[i]}
+ const rms=Math.sqrt(e/n);if(rms<Math.max(0.004,(det?det.amb:0)*2)){emit("pitch",null);return}
+ const minLag=Math.floor(fs/420),maxLag=Math.ceil(fs/62),W=n-maxLag;const d=new Float32Array(maxLag+2);
+ for(let tau=1;tau<=maxLag+1;tau++){let s=0;for(let i=0;i<W;i++){const v=x[i]-x[i+tau];s+=v*v}d[tau]=s}
+ let run=0;const cm=new Float32Array(maxLag+2);cm[0]=1;for(let tau=1;tau<=maxLag+1;tau++){run+=d[tau];cm[tau]=run>0?d[tau]*tau/run:1}
+ let tau=-1;for(let k=minLag;k<maxLag;k++)if(cm[k]<0.12){while(k+1<=maxLag&&cm[k+1]<cm[k])k++;tau=k;break}
+ if(tau<0){let bk=minLag;for(let k=minLag;k<=maxLag;k++)if(cm[k]<cm[bk])bk=k;if(cm[bk]>0.3){emit("pitch",null);return}tau=bk}
+ const a=cm[tau-1],b=cm[tau],c=cm[tau+1],den=a-2*b+c,sh=den?0.5*(a-c)/den:0;emit("pitch",{f:fs/(tau+(Math.abs(sh)<1?sh:0)),conf:1-b,rms})}
 /* Latency calibration: play noise ticks through the speaker and time their return through the mic */
-L.calibrate=async()=>{await L.start();const c=E.ac(),times=[],got=[];const off=L.on_("onset",o=>got.push(o.t));
+L.calibrate=async()=>{await L.start();L.cal=true;try{const c=E.ac(),times=[],got=[];const off=L.on_("onset",o=>got.push(o.t));
  for(let i=0;i<8;i++){const t=c.currentTime+0.6+i*0.45;times.push(t);const len=Math.floor(c.sampleRate*0.02),b=c.createBuffer(1,len,c.sampleRate),d=b.getChannelData(0);for(let k=0;k<len;k++)d[k]=(Math.random()*2-1)*(1-k/len);const s=c.createBufferSource();s.buffer=b;s.connect(c.destination);s.start(t)}
  await new Promise(r=>setTimeout(r,(0.6+8*0.45+0.4)*1000));off();const lags=[];times.forEach(t=>{const m=got.filter(g=>g>t-0.02&&g<t+0.4).sort((a,b)=>a-b)[0];if(m!=null)lags.push(m-t)});
- if(lags.length>=5){lags.sort((a,b)=>a-b);L.lat=lags[lags.length>>1];return{ok:true,lat:L.lat}}L.lat=(c.outputLatency||0.02)+(c.baseLatency||0.01)+0.012;return{ok:false,lat:L.lat}};
+ lags.sort((a,b)=>a-b);if(lags.length>=6&&lags[lags.length-2]-lags[1]<0.02){L.lat=lags[lags.length>>1];return{ok:true,lat:L.lat}}L.lat=(c.outputLatency||0.02)+(c.baseLatency||0.01)+0.012;return{ok:false,lat:L.lat}}finally{L.cal=false}};
 L.ensure=async()=>{if(L.on)return true;await L.start();return true};
 root.GLL=L;
 })(window);

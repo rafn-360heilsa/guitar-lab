@@ -48,9 +48,23 @@ function grid(pat){const c=PAT[pat].c,six=c.length===6,lab=six?["1","2","3","4",
 const L=window.GLL,CFG=window.GLCONFIG||{};let noMic=false;
 function toast(html){let t=$("#toast");if(!t){t=document.createElement("div");t.id="toast";t.className="card";t.style.cssText="margin:0 0 14px;border-color:var(--hot)";view.before(t)}t.innerHTML=html+` <button class="small" style="min-height:36px;margin-left:6px" onclick="this.parentNode.remove()">OK</button>`}
 const micCapable=()=>!!(L&&L.supported())&&!noMic;
-async function micReady(){if(!micCapable())return false;try{await L.ensure()}catch(e){noMic=true;toast(`I can't use the microphone here, so attempts will ask you to rate yourself.${CFG.site&&!location.href.startsWith(CFG.site)?` For live listening open <a href="${CFG.site}" target="_blank" rel="noopener">the live site</a>.`:" Allow microphone access for this site in your browser settings, then reload."}`);micBtn();return false}
- if(S.lat==null){toast("One-time setup: measuring your device's audio delay. Stay quiet for 5 seconds…");const r=await L.calibrate();S.lat=r.lat;save();toast(r.ok?`Done: your device's audio delay is ${Math.round(r.lat*1000)} ms and is now corrected for.`:`I couldn't hear the test clicks (headphones?). Using an estimate of ${Math.round(r.lat*1000)} ms. If you use headphones, run "Calibrate with headphones" under Tools.`)}
- L.lat=S.lat;micBtn();return true}
+async function micReady(opt){opt=opt||{};if(!micCapable())return false;try{await L.ensure()}catch(e){noMic=true;toast(`I can't use the microphone here, so attempts will ask you to rate yourself.${CFG.site&&!location.href.startsWith(CFG.site)?` For live listening open <a href="${CFG.site}" target="_blank" rel="noopener">the live site</a>.`:" Allow microphone access for this site in your browser settings, then reload."}`);micBtn();return false}
+ if(!opt.noSetup&&(S.lat==null||!S.strumLev)){const ok=await micSetup();if(!ok){micBtn();return false}}
+ L.lat=S.lat==null?0.03:S.lat;L.strum=S.strumLev||0;micBtn();return true}
+/* One-time mic setup: measure the audio delay, then learn how loud his strum is. */
+function micSetup(){return new Promise(res=>{stopAll();const o=document.createElement("div");o.className="overlay";o.innerHTML=`<div class="card ov"><span class="mute small">Mic setup · takes 20 seconds, once</span><h2 data-t>Step 1 of 2: stay quiet</h2><p data-p style="margin:8px 0 12px">I'm measuring the room and the delay between your phone's speaker and its mic. You'll hear a few ticks.</p>
+ <div class="lvl"><i data-ml></i><em data-gm></em></div><div class="dots4" data-d style="margin:16px 0"></div><p class="small" data-m></p><div class="row" style="justify-content:space-between;margin-top:8px"><button data-x>Cancel</button><button class="pri" data-r style="display:none">Try again</button></div></div>`;document.body.appendChild(o);
+ const q=k=>o.querySelector(k);let lv=0,gate=0,raf=0,alive=true,un=[];const paint=()=>{if(!alive)return;q("[data-ml]").style.width=Math.min(100,Math.sqrt(lv)*140)+"%";q("[data-gm]").style.left=Math.min(100,Math.sqrt(gate)*140)+"%";lv*=0.92;raf=requestAnimationFrame(paint)};
+ un.push(L.on_("level",v=>{lv=Math.max(lv,v.lev);gate=v.gate}));paint();
+ const close=ok=>{alive=false;cancelAnimationFrame(raf);un.forEach(f=>f());L.cal=false;o.remove();res(ok)};q("[data-x]").onclick=()=>close(false);
+ const step2=()=>{if(!alive)return;q("[data-t]").textContent="Step 2 of 2: strum 4 times";q("[data-p]").textContent="Play any chord at your normal volume, with the phone where you'll keep it while practising. Leave a second between strums.";q("[data-r]").style.display="none";
+  const got=[];const dots=()=>{q("[data-d]").innerHTML=[0,1,2,3].map(i=>`<i class="${i<got.length?"on":""}"></i>`).join("")};dots();q("[data-m]").textContent="";L.cal=true;
+  const u=L.on_("onset",e=>{if(got.length>=4)return;got.push(e);dots();if(got.length===4)setTimeout(done,350)});un.push(u);const to=setTimeout(()=>done(),20000);
+  function done(){clearTimeout(to);u();L.cal=false;if(!alive)return;const hf=median(got.map(g=>g.hf||0));
+   if(got.length<4){q("[data-m]").innerHTML=`<span class="bad">I only heard ${got.length} of 4 strums.</span> Move the phone closer (about 50 cm from the sound hole) and try again.`;q("[data-r]").style.display="";q("[data-r]").onclick=step2;return}
+   S.strumLev=median(got.map(g=>g.lev));L.strum=S.strumLev;save();q("[data-t]").textContent="Heard 4 of 4 ✓";q("[data-p]").textContent=hf<10?"Your strum level is set, but the sound is faint. Moving the phone closer will make listening more reliable.":"Your strum level is set. Quieter sounds like talking or tapping are now ignored.";
+   q("[data-d]").innerHTML="";q("[data-x]").style.display="none";q("[data-r]").style.display="";q("[data-r]").textContent="Done";q("[data-r]").onclick=()=>close(true)}};
+ (async()=>{const r=await L.calibrate();if(!alive)return;S.lat=r.lat;save();if(!r.ok)q("[data-m]").textContent="";step2()})()})}
 function speak(t){if(S.speak===false||!("speechSynthesis" in window))return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.rate=1.05;speechSynthesis.speak(u)}catch(e){}}
 function micBtn(){const b=$("#live");if(!b)return;const on=!!(L&&L.on);b.textContent=on?"🎙 Mic on":"🎙 Mic off";b.classList.toggle("on",on)}
 
@@ -110,7 +124,7 @@ function attemptWidget(el,cfg){
   const u1=live?L.on_("onset",o=>{if(!running)return;const t=o.t-L.lat;let b=null,bd=9;for(const s of player.slots){if(s.bar<0||s.bar>=N)continue;const d=t-s.t;if(Math.abs(d)<Math.abs(bd)){bd=d;b=s}}if(!b||Math.abs(bd)>player.dt*0.5)return;
    if(b.sym==="-"){extras++;extraCell[b.cell]++;flash(b.cell,"bad")}else if(!hits.has(b.t)){hits.set(b.t,bd);cellHit[b.cell]++;flash(b.cell,"good")}}):null;
   const u2=live&&chs?L.on_("chord",c=>{if(!running||!cur||!c||!c.n||c.score<0.6)return;cN++;if(c.n===cur)cOK++}):null;
-  const u3=live?L.on_("level",v=>{lvl=Math.max(v,lvl*0.85);const x=q("[data-lv]");x&&(x.style.width=Math.min(100,Math.round(lvl*250))+"%")}):null;
+  let lvT=0;const u3=live?L.on_("level",v=>{lvl=Math.max(v.lev,lvl*0.9);const now=performance.now();if(now-lvT<50)return;lvT=now;const x=q("[data-lv]");x&&(x.style.width=Math.min(100,Math.round(Math.sqrt(lvl)*140))+"%")}):null;
   const cleanup=()=>{running=false;u1&&u1();u2&&u2();u3&&u3();q("[data-go]").textContent="● Start attempt";cellEls.forEach(c=>c.classList.remove("lit"));if(cam){cam.getTracks().forEach(t=>t.stop());cam=null;q("[data-cam]").style.display="none"}};
   activeStop=()=>{if(!finished){cleanup();st.innerHTML=`<span class="mute small">Stopped.</span>`}};
   player.start({pattern:P,bpm,bars:sec?sec.bars:null,chord:cfg.chord,capo:so?so.capo:0,muted,guitar,click:true,countIn:true,liveClick:live,onCell:e=>{paint(e);if(e.chord)cur=e.chord;
@@ -124,25 +138,24 @@ function attemptWidget(el,cfg){
  function grade(m){const exp=m.slots.filter(s=>s.sym!=="-"),air=m.slots.filter(s=>s.sym==="-");const dt=60/bpm/per;const devs=m.hits;
   const hit=exp.length?Math.round(100*devs.length/exp.length):0;const med=median(devs);const tol=Math.min(0.045,dt*0.32);const cons=devs.length?Math.round(100*devs.filter(d=>Math.abs(d-med)<=tol).length/devs.length):0;
   const extraRate=air.length?m.extras/air.length:0;const heard=devs.length+m.extras>=exp.length*0.35;
-  const pass=heard&&cons>=passCons&&hit>=80&&extraRate<=0.25&&(m.chord==null||m.chord>=55);
+  const pass=heard&&cons>=passCons&&hit>=80&&extraRate<=0.25;
   const r={pass,cons,hit,extraRate,med,chord:m.chord,heard};
   /* the single most useful cue */
   let cue,say;const bars=N;const missUp=[],missDown=[];P.split("").forEach((c,i)=>{if(c==="U"&&m.cellHit[i]/bars<0.6)missUp.push(labs[i]);if(c==="D"&&m.cellHit[i]/bars<0.6)missDown.push(labs[i])});
   const ex=m.extraCell.map((n,i)=>[n,i]).filter(([n])=>n/bars>0.3).map(([,i])=>labs[i]);
   if(!heard){cue="I could barely hear you, so this attempt doesn't count. Move the phone closer to the sound hole, about 50 cm away, and check that the green meter moves when you strum. Tools → Mic check helps.";say="I couldn't hear you well. Move the phone closer."}
-  else if(pass){cue=`Steady and clean: ${cons}% of your strums were evenly in time${m.chord!=null?` and the chords rang true`:""}. ${bpm>=(so?so.bpm:999)?"That's the record's tempo.":"Ready for more? Level up 5 BPM, or move to the next step."}`;say=`Passed. ${cons} percent steady. Nice work.`}
+  else if(pass){cue=`Steady and clean: ${cons}% of your strums were evenly in time. ${bpm>=(so?so.bpm:999)?"That's the record's tempo.":"Ready for more? Level up 5 BPM, or move to the next step."}`;say=`Passed. ${cons} percent steady. Nice work.`}
   else if(ex.length&&extraRate>0.25){cue=`You're hitting the strings on ${ex.map(x=>`"${x}"`).join(" and ")}, which should be an air swing. Keep the hand moving down there, but let it pass just above the strings.`;say=`You're hitting the gap on ${ex[0]}. Swing past the strings there.`}
   else if(hit<80&&missUp.length&&missUp.length>=missDown.length){cue=`Some up-strums aren't landing (${missUp.map(x=>`"${x}"`).join(", ")}). On the way up, brush just the top three or four strings, lightly. They should be quieter than the downs, but still heard.`;say="Your up strums are missing. Brush the top strings on the way up."}
   else if(hit<80){cue=`You're missing some strums (${(missDown.concat(missUp)).slice(0,3).map(x=>`"${x}"`).join(", ")||"several"}). That's usually from stopping the hand during chord changes. Keep the pendulum going, even if a strum hits open strings.`;say="You're dropping strums. Keep the hand moving through the changes."}
   else if(cons<passCons){cue=`Your timing wobbles: ${cons}% of strums were steady. Count out loud ("1, 2 and, and 4 and") and lock onto the click. ${fails()>=1?"Drop 5 BPM. Slower and steady beats faster and messy.":""}`;say="Timing is a bit uneven. Count out loud and lock onto the click."}
-  else if(m.chord!=null&&m.chord<55){cue=`Your timing is good, but the chords didn't come through clearly (${m.chord}% matched). Do the pluck test on each shape: is a finger muting a string, or not pressing hard enough?`;say="Good timing, but the chords aren't ringing clearly. Check your fingers."}
   else{cue="Close. Go again.";say="Close. Go again."}
   const offs=Math.round(med*1000);const offNote=heard&&Math.abs(offs)>=45?`<p class="small mute" style="margin:6px 0 0">You were consistently ${Math.abs(offs)} ms ${offs<0?"ahead of":"behind"} the click. ${S.lat!=null?"If that feels wrong, recalibrate under Tools.":""} This doesn't affect your grade.</p>`:"";
   const prevA=hist().slice(-1)[0];if(heard&&prevA&&prevA.cons!=null){const dc=cons-prevA.cons;if(pass&&!prevA.pass)cue+=` That's the fix: last time you were at ${prevA.cons}% steady.`;else if(dc>=5)cue+=` Steadiness is up ${dc} points from your last try, so you're getting there.`;else if(dc<=-8&&!pass)cue+=` That was a step back from ${prevA.cons}%. Shake out the arm, breathe, and slow it down.`}
   record(r);speak(say);
   const f=fails();const res=q("[data-res]");
   res.innerHTML=`<div class="verdict ${pass?"pass":heard?"fail":""}"><b>${pass?"✓ Passed":heard?"Not yet":"Didn't hear you"}</b></div>
-  ${heard?`<div class="stats" style="margin-top:10px"><div class="stat"><span class="mute small">Steady</span><b class="${cons>=passCons?"ok":"bad"}">${cons}%</b><span class="small">need ${passCons}%</span></div><div class="stat"><span class="mute small">Strums landed</span><b class="${hit>=80?"ok":"bad"}">${hit}%</b><span class="small">need 80%</span></div>${gaps?`<div class="stat"><span class="mute small">Gap hits</span><b class="${extraRate<=0.25?"ok":"bad"}">${m.extras}</b><span class="small">swing past these</span></div>`:""}${m.chord!=null?`<div class="stat"><span class="mute small">Right chord</span><b class="${m.chord>=55?"ok":"bad"}">${m.chord}%</b><span class="small">approximate</span></div>`:""}</div>`:""}
+  ${heard?`<div class="stats" style="margin-top:10px"><div class="stat"><span class="mute small">Steady</span><b class="${cons>=passCons?"ok":"bad"}">${cons}%</b><span class="small">need ${passCons}%</span></div><div class="stat"><span class="mute small">Strums landed</span><b class="${hit>=80?"ok":"bad"}">${hit}%</b><span class="small">need 80%</span></div>${gaps?`<div class="stat"><span class="mute small">Gap hits</span><b class="${extraRate<=0.25?"ok":"bad"}">${m.extras}</b><span class="small">swing past these</span></div>`:""}</div>`:""}
   <p style="margin:12px 0 0">${esc(cue)}</p>${offNote}
   <div class="row" style="margin-top:12px">${pass?`${cfg.onNext?`<button class="pri" data-nx>${esc(cfg.nextLabel||"Next step →")}</button>`:""}<button data-up>Level up: ${bpm+5} BPM</button><button data-ag>Again</button>`:`<button class="pri" data-ag>Try again</button>${f>=2?`<button data-dn>Slow down: ${bpm-5} BPM</button>`:""}`}<button data-cn>Coach's notes</button></div><div class="out tutor-out" data-co style="margin-top:10px"></div>`;
   if(pass&&cfg.onPass)cfg.onPass(r);
@@ -227,6 +240,46 @@ function askBox(el,context){el.innerHTML=`<h3>Ask your tutor</h3><p class="mute 
  el.querySelector("[data-a]").onclick=()=>{const q=el.querySelector("[data-q]").value.trim();const o=el.querySelector("[data-o]");if(!q){o.textContent="Type a question first.";return}
   tutorAsk(`You are his guitar teacher.\n${PROFILE}\nHe is on this lesson: ${context}\nHis question: ${q}\nAnswer like an in-person teacher in under 140 words: concrete, physical cues he can try right now. Plain text, **bold** for key cues.`,null,o)}}
 
+
+/* ---------- mic check + tuner ---------- */
+function micCheckWidget(el){
+ el.innerHTML=`<div class="row" style="justify-content:space-between"><button class="pri" data-mc>🎙 Start mic check</button><span>Strums heard: <b data-oc style="font:700 30px/1 'Barlow Condensed'">0</b> <span class="dot" data-dot></span></span></div>
+ <div class="lvl" style="margin-top:10px"><i data-ml></i><em data-gm></em></div><p class="small mute" style="margin:4px 0 0" data-mt>The bar is what the mic hears. Only sounds that pass the marker count as a strum, so talking and small noises are ignored.</p>
+ <div class="row" style="margin-top:10px"><button data-teach>Redo mic setup</button><span class="small" data-tm>${S.strumLev?"Strum volume saved.":""}</span></div>`;
+ const q=s=>el.querySelector(s);let u=[],n=0,lv=0,gate=0,raf=0,on=false;
+ const paint=()=>{if(!on)return;q("[data-ml]").style.width=Math.min(100,Math.sqrt(lv)*140)+"%";q("[data-gm]").style.left=Math.min(100,Math.sqrt(gate)*140)+"%";lv*=0.92;raf=requestAnimationFrame(paint)};
+ const stop=()=>{on=false;u.forEach(f=>f());u=[];cancelAnimationFrame(raf);q("[data-mc]").textContent="🎙 Start mic check"};
+ const start=async()=>{if(!(await micReady()))return false;on=true;n=0;q("[data-oc]").textContent="0";q("[data-mc]").textContent="Stop mic check";
+  u.push(L.on_("onset",()=>{n++;q("[data-oc]").textContent=n;const d=q("[data-dot]");d.classList.add("hit");setTimeout(()=>d.classList.remove("hit"),150)}),L.on_("level",v=>{lv=Math.max(lv,v.lev);gate=v.gate}));paint();return true};
+ q("[data-mc]").onclick=()=>on?stop():start();
+ q("[data-teach]").onclick=async()=>{stop();S.strumLev=0;if(await micReady())q("[data-tm]").textContent="Saved. Start the mic check and try it: talk, tap the table, then strum."};
+ return stop}
+function tunerWidget(el){const NAMES=["E","A","D","G","B","E"],NUM=[6,5,4,3,2,1],FULL=["low E","A","D","G","B","high E"];
+ el.innerHTML=`<div class="tuner"><div class="tstr">${NAMES.map((n,i)=>`<button data-s="${i}" aria-label="String ${NUM[i]}, ${FULL[i]}"><b>${n}</b><small>${NUM[i]}</small></button>`).join("")}</div>
+ <div class="tmain"><div class="tnote" data-n>–</div><div class="tmsg" data-m>Tap start, then pluck one string</div><div class="small mute" data-sub>&nbsp;</div></div>
+ <div class="gauge" aria-hidden="true"><div class="gz"></div>${[-50,-25,-10,10,25,50].map(c=>`<i style="left:${50+c}%"></i>`).join("")}<b class="gc"></b><div class="needle" data-nd></div></div>
+ <div class="row small mute" style="justify-content:space-between"><span>♭ too low</span><span data-hz></span><span>too high ♯</span></div>
+ <div class="lvl" style="height:6px;margin-top:10px"><i data-lv></i></div>
+ <div class="row" style="margin-top:10px;justify-content:space-between"><button class="pri" data-go style="min-height:52px;flex:1">🎙 Start tuner</button></div><p class="small mute" data-mode style="margin:8px 0 0">It finds the string you pluck. Tap a string above to lock onto it.</p></div>`;
+ const q=s=>el.querySelector(s),root=el.querySelector(".tuner"),btns=[...el.querySelectorAll("[data-s]")];
+ let un=[],lock=null,est=-1,hist=[],pend=[],ema=0,nulls=0,inTune=0,locked=false,settle=0,allow=true,prevR=0,tuned=new Set(),lv=0,raf=0,on=false;
+ const mark=()=>btns.forEach((b,j)=>{b.classList.toggle("cur",j===est);b.classList.toggle("done",tuned.has(j));b.classList.toggle("lock",j===lock)});
+ const rest=txt=>{est=-1;hist=[];pend=[];inTune=0;locked=false;allow=true;root.classList.remove("ok");const nd=q("[data-nd]");nd.style.left="50%";nd.style.opacity=".25";q("[data-n]").textContent=lock!==null?NAMES[lock]:"–";q("[data-m]").textContent=txt;q("[data-sub]").innerHTML="&nbsp;";q("[data-hz]").textContent="";mark()};
+ btns.forEach((b,i)=>b.onclick=()=>{lock=lock===i?null:i;q("[data-mode]").textContent=lock===null?"It finds the string you pluck. Tap a string above to lock onto it.":`Locked on string ${NUM[lock]} (${FULL[lock]}). Tap it again to unlock.`;rest(on?(lock===null?"Pluck a string":`Pluck the ${FULL[lock]} string`):"Tap start, then pluck one string")});
+ const onPitch=p=>{if(!p||p.conf<0.85){nulls++;if(nulls===9)q("[data-nd]").style.opacity=".25";if(nulls===32)rest(lock===null?"Pluck a string":`Pluck the ${FULL[lock]} string`);prevR*=0.9;return}
+  nulls=0;if(p.rms>prevR*1.8&&prevR>0){settle=2;pend=[];allow=true}prevR=prevR?prevR*0.6+p.rms*0.4:p.rms;if(settle>0){settle--;return}
+  let bi=lock,c;if(bi===null){c=1e9;E.OPEN.forEach((f,i)=>{const x=1200*Math.log2(p.f/f);if(Math.abs(x)<Math.abs(c)){c=x;bi=i}})}else{c=1200*Math.log2(p.f/E.OPEN[bi]);while(c>700)c-=1200;while(c<-700)c+=1200}
+  if(est<0||allow){pend.push([bi,c]);if(pend.length>3)pend.shift();if(pend.length<3||!pend.every(x=>x[0]===bi&&Math.abs(x[1]-c)<30))return;if(bi!==est){inTune=0;locked=false}est=bi;hist=pend.map(x=>x[1]);ema=median(hist);pend=[];allow=false;mark()}
+  else{if(bi!==est||Math.abs(c-median(hist))>80)return;hist.push(c);if(hist.length>5)hist.shift();ema+=0.35*(median(hist)-ema)}
+  const ok=locked?Math.abs(ema)<=8:Math.abs(ema)<=5;inTune=ok?inTune+1:0;if(!ok)locked=false;if(inTune>=13&&!locked){locked=true;tuned.add(est);mark();try{navigator.vibrate&&navigator.vibrate(40)}catch(e){}}
+  const nd=q("[data-nd]");nd.style.opacity="1";nd.style.left=(50+Math.max(-50,Math.min(50,ema)))+"%";root.classList.toggle("ok",ok);q("[data-n]").textContent=NAMES[est];
+  const nxt=[0,1,2,3,4,5].find(i=>!tuned.has(i));q("[data-m]").textContent=locked?"In tune ✓":ok?"Hold it…":ema<0?"Tighten ↑":"Loosen ↓";
+  q("[data-sub]").textContent=locked?(nxt===undefined?"All 6 strings in tune":`Next: pluck the ${FULL[nxt]} string`):ok?"almost there":`${Math.abs(Math.round(ema))} cents too ${ema<0?"low":"high"}${Math.abs(ema)>45?" (a long way off)":""}`;
+  q("[data-hz]").textContent=`${p.f.toFixed(1)} Hz → ${E.OPEN[est].toFixed(1)}`};
+ const paint=()=>{if(!on)return;q("[data-lv]").style.width=Math.min(100,Math.sqrt(lv)*140)+"%";lv*=0.9;raf=requestAnimationFrame(paint)};
+ const stop=()=>{on=false;un.forEach(f=>f());un=[];cancelAnimationFrame(raf);q("[data-go]").textContent="🎙 Start tuner";q("[data-lv]").style.width="0"};
+ q("[data-go]").onclick=async()=>{if(on){stop();rest("Tap start, then pluck one string");return}if(!(await micReady({noSetup:true})))return;on=true;q("[data-go]").textContent="Stop tuner";rest(lock===null?"Pluck a string":`Pluck the ${FULL[lock]} string`);un.push(L.on_("pitch",onPitch),L.on_("level",v=>{lv=Math.max(lv,v.lev)}));paint()};
+ return stop}
 
 /* ---------- views ---------- */
 function nav(n){document.querySelectorAll("nav a").forEach(a=>a.classList.toggle("cur",a.dataset.n===n))}
@@ -324,32 +377,25 @@ function practice(){nav("practice");if(!pPlan||pDay!==today()){pPlan=buildPlan()
  if(b.k==="att")attemptWidget($("#pw"),Object.assign({},b.cfg,{onPass,onNext:go,nextLabel:"Next block →"}));else drillWidget($("#pw"),b.pair,{onPass,onNext:go,nextLabel:"Next block →"})}
 function tools(){nav("tools");const all=Object.keys(CH);
  view.innerHTML=`<h1>Tools</h1>
- <div class="card" style="margin-top:12px"><h2>Mic check</h2><p class="mute small">Start the mic and strum. The bar shows the level, and the counter should go up by about one for each strum. If it doesn't, move the phone closer.</p>
- <div class="row"><button class="pri" data-mc>🎙 Start mic check</button><span>Strums heard: <b data-oc style="font-size:24px">0</b></span></div><div class="meter" style="margin-top:8px"><i data-ml style="width:0;background:var(--ok);transition:width .08s"></i></div>
- <h3 style="margin-top:16px">Timing calibration</h3><p class="mute small">Current audio delay: <b data-lat>${S.lat!=null?Math.round(S.lat*1000)+" ms":"not measured yet"}</b>. Grading uses steadiness, so a small error here won't fail you. It only affects the "ahead/behind" note.</p>
- <div class="row"><button data-cs>Calibrate with speaker</button><button data-ch>Calibrate with headphones</button><button data-m="-10">−10 ms</button><button data-m="10">+10 ms</button></div><p class="small" data-cm></p></div>
- <div class="card" style="margin-top:12px"><h2>Coach's voice</h2><p class="mute small">Spoken feedback after each attempt.</p><button data-sp class="${S.speak===false?"":"on"}">Spoken feedback: ${S.speak===false?"off":"on"}</button></div>
- <div class="card" style="margin-top:12px"><h2>Tuner</h2><p class="mute small">Pluck one string at a time.</p><div class="row"><button data-tun class="pri">🎙 Start tuner</button></div><div data-tw style="margin-top:10px"></div></div>
+ <div class="card" style="margin-top:12px"><h2>Tuner</h2><div id="tw" style="margin-top:8px"></div></div>
+ <div class="card" style="margin-top:12px"><h2>Mic check</h2><div id="mcw" style="margin-top:8px"></div>
+ <details style="margin-top:12px"><summary class="small" style="cursor:pointer;min-height:44px;display:flex;align-items:center">Timing calibration</summary><p class="mute small">Current audio delay: <b data-lat></b>. Grading uses steadiness, so a small error here can't fail you. It only affects the "ahead/behind" note.</p>
+ <div class="row"><button data-cs>Calibrate with speaker</button><button data-ch>Calibrate with headphones</button><button data-m="-10">−10 ms</button><button data-m="10">+10 ms</button></div><p class="small" data-cm></p></details></div>
  <div class="card" style="margin-top:12px"><h2>Metronome and strum grid</h2><div class="sec-tabs" style="margin:8px 0">${Object.keys(PAT).map(k=>`<button data-p="${k}">${esc(PAT[k].n)}</button>`).join("")}</div><div id="mw"></div></div>
+ <div class="card" style="margin-top:12px"><h2>Coach's voice</h2><button data-sp class="${S.speak===false?"":"on"}">Spoken feedback: ${S.speak===false?"off":"on"}</button></div>
  ${sb?`<div class="card" style="margin-top:12px"><h2>Your account</h2><div data-acct></div></div>`:""}
  <div class="card" style="margin-top:12px"><h2>Chord book</h2><p class="mute small">Tap a chord to hear it.</p><div class="chords">${all.map(n=>`<button data-c="${esc(n)}">${chordSVG(n,90)}<span>${esc(n)}</span></button>`).join("")}</div></div>`;
  let p="folk";const mk=()=>playerWidget($("#mw"),{pat:p,bpm:70,chord:"Em"});mk();
- document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{stopAll();p=b.dataset.p;mk()});document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>E.strum(CH,b.dataset.c,0));
- const latShow=()=>{$("[data-lat]").textContent=S.lat!=null?Math.round(S.lat*1000)+" ms":"not measured yet"};
- let u=[];$("[data-mc]").onclick=async e=>{if(u.length){u.forEach(f=>f());u=[];e.target.textContent="🎙 Start mic check";return}if(!(await micReady()))return;e.target.textContent="Stop mic check";let n=0,lv=0;
-  u.push(L.on_("onset",()=>{n++;$("[data-oc]")&&($("[data-oc]").textContent=n)}),L.on_("level",v=>{lv=Math.max(v,lv*0.85);const m=$("[data-ml]");m&&(m.style.width=Math.min(100,Math.round(lv*250))+"%")}))};
+ document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{stopAll();p=b.dataset.p;mk();hook()});document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>E.strum(CH,b.dataset.c,0));
+ const stopT=tunerWidget($("#tw")),stopM=micCheckWidget($("#mcw"));const hook=()=>{const prev=activeStop;activeStop=()=>{stopT();stopM();prev&&prev()}};hook();
+ const latShow=()=>{$("[data-lat]").textContent=S.lat!=null?Math.round(S.lat*1000)+" ms":"not measured yet"};latShow();
  $("[data-cs]").onclick=async()=>{const cm=$("[data-cm]");if(!micCapable()){cm.textContent="No microphone here.";return}try{await L.ensure()}catch(e){cm.textContent="Microphone blocked.";return}cm.textContent="Listening to test clicks: stay quiet…";const r=await L.calibrate();S.lat=r.lat;L.lat=r.lat;save();latShow();cm.textContent=r.ok?"Calibrated.":"Couldn't hear the clicks through the speaker. Use the headphone option."};
  $("[data-ch]").onclick=async()=>{const cm=$("[data-cm]");if(!(await micReady()))return;cm.textContent="Put your headphones on. After the 4 count-in clicks, strum once (muted is fine) exactly on each of the next 8 clicks.";stopAll();const got=[];const un=L.on_("onset",o=>got.push(o.t));
   player.start({pattern:"D-D-D-D-",bpm:80,guitar:false,click:true,countIn:true,onCell:e=>{if(e.bar>=2){player.stop();un();const beats=player.slots.filter(s=>s.bar>=0&&s.bar<2&&s.cell%2===0);const offs=[];beats.forEach(b=>{let bd=9;got.forEach(t=>{const d=t-b.t;if(Math.abs(d)<Math.abs(bd))bd=d});if(Math.abs(bd)<0.3)offs.push(bd)});
    if(offs.length>=5){S.lat=median(offs);L.lat=S.lat;save();latShow();cm.textContent=`Calibrated from ${offs.length} strums.`}else cm.textContent=`I only heard ${offs.length} of 8 strums. Strum a bit louder and try again.`}}})};
  document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{S.lat=Math.max(0,(S.lat||0.03)+ +b.dataset.m/1000);if(L)L.lat=S.lat;save();latShow()});
  $("[data-sp]").onclick=e=>{S.speak=S.speak===false;save();e.target.textContent="Spoken feedback: "+(S.speak===false?"off":"on");e.target.classList.toggle("on",S.speak!==false);if(S.speak!==false)speak("Spoken feedback is on.")};
- const tb=$("[data-tun]");let tu=null;tb.onclick=async()=>{if(tu){tu();tu=null;tb.textContent="🎙 Start tuner";return}if(!(await micReady()))return;tb.textContent="Stop tuner";const w=$("[data-tw]");
-  tu=L.on_("pitch",p=>{if(!p)return;let bi=0,bc=1e9;E.OPEN.forEach((f,i)=>{const c=1200*Math.log2(p.f/f);if(Math.abs(c)<Math.abs(bc)){bc=c;bi=i}});const nm=["E low","A","D","G","B","E high"][bi];const ok=Math.abs(bc)<5;
-   w.innerHTML=`<div class="row" style="gap:16px"><b style="font:700 48px/1 'Barlow Condensed'" class="${ok?"ok":""}">${nm}</b><span>${bc>0?"+":""}${Math.round(bc)} cents · ${ok?"in tune ✓":bc>0?"too high: loosen":"too low: tighten"}</span></div><svg viewBox="0 0 300 30" width="100%" height="30"><rect x="0" y="10" width="300" height="10" rx="5" fill="var(--line)"/><rect x="142" y="6" width="16" height="18" rx="3" fill="var(--ok)" opacity=".35"/><circle cx="${150+Math.max(-1,Math.min(1,bc/50))*140}" cy="15" r="8" fill="${ok?"var(--ok)":"var(--hot)"}"/></svg>`})};
- const prevStop=activeStop;activeStop=()=>{u.forEach(f=>f());u=[];if(tu){tu();tu=null}prevStop&&prevStop()};
  renderAcct()}
-
 function renderAcct(){const el=$("[data-acct]");if(!el)return;
  if(sbUser){el.innerHTML=`<p>Logged in as <b>${esc(sbUser.email)}</b>. The tutor and progress sync are on.</p><button data-so>Log out</button>`;el.querySelector("[data-so]").onclick=async()=>{await sb.auth.signOut();sbUser=null;renderAcct()};return}
  el.innerHTML=`<p class="mute small">Log in to use the AI tutor and sync progress between your devices. You'll get a login link by email.</p><div class="row"><input type="email" data-em placeholder="you@example.com" autocomplete="email" style="min-height:44px;padding:0 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);flex:1;min-width:200px"><button class="pri" data-sl>Email me a link</button></div><p class="small" data-msg></p>`;
