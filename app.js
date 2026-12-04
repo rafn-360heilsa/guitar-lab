@@ -11,8 +11,11 @@ try{const l=JSON.parse(localStorage.getItem("guitarlab2")||"null");if(l)S=Object
 let ref=null,tmr=null,busy=false,again=false;
 function save(){try{localStorage.setItem("guitarlab2",JSON.stringify(S))}catch(e){}clearTimeout(tmr);tmr=setTimeout(push,900)}
 async function push(){if(!ref){return hostedPush()}if(busy){again=true;return}busy=true;try{await ref.set({s:JSON.parse(JSON.stringify(S))})}catch(e){}busy=false;if(again){again=false;push()}}
-const passc=()=>{try{return localStorage.getItem("gl-pass")||""}catch(e){return""}};
-async function hostedCall(body){const C=window.GLCONFIG||{};if(!C.tutorUrl||!passc())return null;const r=await fetch(C.tutorUrl,{method:"POST",headers:{"content-type":"application/json","x-gl-pass":passc()},body:JSON.stringify(body)});return r.ok?r.json():null}
+let sb=null,sbUser=null;
+async function jwt(){if(!sb)return null;const {data}=await sb.auth.getSession();return data&&data.session?data.session.access_token:null}
+async function hostedCall(body,retry){const C=window.GLCONFIG||{};const t=await jwt();if(!C.tutorUrl||!t)return null;
+ const r=await fetch(C.tutorUrl,{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+t},body:JSON.stringify(body)});const j=await r.json().catch(()=>({error:"Bad response"}));
+ if(!r.ok&&j.code==="jti_reused"&&!retry){await sb.auth.refreshSession();return hostedCall(body,true)}return Object.assign(j,{_ok:r.ok})}
 async function hostedPush(){try{await hostedCall({action:"set",s:JSON.parse(JSON.stringify(S))})}catch(e){}}
 const best=p=>S.logs.filter(l=>l.p===p[0]+"|"+p[1]).reduce((m,l)=>Math.max(m,+l.n||0),0);
 const song=id=>SONGS.find(s=>s.id===id);
@@ -110,8 +113,8 @@ function drillWidget(el,pair){let left=60,iv=null;
 /* ---------- recording + tutor ---------- */
 let samp=null,sampImg=false;
 async function blobB64(b){return await new Promise(r=>{const f=new FileReader();f.onload=()=>r(String(f.result).split(",")[1]);f.readAsDataURL(b)})}
-async function tutorAsk(prompt,images,out){if(!samp&&CFG.tutorUrl){const pass=(()=>{try{return localStorage.getItem("gl-pass")||""}catch(e){return""}})();if(!pass){out.innerHTML='Add your tutor passcode under <a href="#tools">Tools</a> first.';return}out.textContent="Thinking…";
-  try{const imgs=[];for(const b of (images||[]).slice(0,4))imgs.push(await blobB64(b));const r=await fetch(CFG.tutorUrl,{method:"POST",headers:{"content-type":"application/json","x-gl-pass":pass},body:JSON.stringify({prompt,images:imgs})});const j=await r.json();out.innerHTML=r.ok?md(j.text||""):esc(j.error||"The tutor couldn't answer.")}catch(e){out.textContent="The tutor couldn't be reached."}return}
+async function tutorAsk(prompt,images,out){if(!samp&&CFG.tutorUrl){if(!(await jwt())){out.innerHTML='Log in under <a href="#tools">Tools</a> to use the tutor.';return}out.textContent="Thinking…";
+  try{const imgs=[];for(const b of (images||[]).slice(0,4))imgs.push(await blobB64(b));const j=await hostedCall({prompt,images:imgs});out.innerHTML=j&&j._ok?md(j.text||""):esc((j&&j.error)||"The tutor couldn't answer.")}catch(e){out.textContent="The tutor couldn't be reached."}return}
  if(!samp){out.textContent="The tutor isn't connected in this version yet.";return}out.textContent="Thinking…";
  try{const r=await samp(prompt,{images:images&&images.length&&sampImg?images:undefined,modelTier:"default",cache:false,onText:({text})=>{out.innerHTML=md(text)}});out.innerHTML=md(r.text)}
  catch(e){out.textContent=e&&e.code==="rate_limited"?"The tutor needs a short break. Try again in a minute.":"The tutor couldn't answer this time."}}
@@ -215,7 +218,7 @@ function tools(){nav("tools");const all=Object.keys(CH);
  view.innerHTML=`<h1>Tools</h1><div class="card" style="margin-top:12px"><h2>Metronome and strum grid</h2><div class="sec-tabs" style="margin:8px 0">${Object.keys(PAT).map(k=>`<button data-p="${k}">${esc(PAT[k].n)}</button>`).join("")}</div><div id="mw"></div></div>
  <div class="card" style="margin-top:12px"><h2>Tuning notes</h2><p class="mute small">Tap to hear each open string.</p><div class="row">${["E","A","D","G","B","E"].map((n,i)=>`<button data-t="${i}" style="min-width:56px">${n}</button>`).join("")}</div></div>
  <div class="card" style="margin-top:12px"><h2>Tuner</h2><p class="mute small" data-tn>Uses your microphone. Pluck one string at a time.</p><div class="row"><button data-tun class="pri">🎙 Start tuner</button></div><div data-tw style="margin-top:10px"></div></div>
- <div class="card" style="margin-top:12px"><h2>Live listening</h2><p class="mute small">Your device's audio delay: <b>${S.lat!=null?Math.round(S.lat*1000)+" ms":"not measured yet"}</b>. Recalibrate if timing feedback looks shifted, e.g. after switching to headphones.</p><button data-cal>Recalibrate</button>${CFG.tutorUrl&&!samp?`<p class="small" style="margin-top:12px"><label>Tutor passcode <input class="num" style="width:180px" type="password" data-pw></label> <button data-pws>Save</button></p>`:""}</div>
+ <div class="card" style="margin-top:12px"><h2>Live listening</h2><p class="mute small">Your device's audio delay: <b>${S.lat!=null?Math.round(S.lat*1000)+" ms":"not measured yet"}</b>. Recalibrate if timing feedback looks shifted, e.g. after switching to headphones.</p><button data-cal>Recalibrate</button></div>${sb?`<div class="card" style="margin-top:12px"><h2>Your account</h2><div data-acct></div></div>`:""}
  <div class="card" style="margin-top:12px"><h2>Chord book</h2><p class="mute small">Tap a chord to hear it.</p><div class="chords">${all.map(n=>`<button data-c="${esc(n)}">${chordSVG(n,90)}<span>${esc(n)}</span></button>`).join("")}</div></div>`;
  let p="folk";const mk=()=>playerWidget($("#mw"),{pat:p,bpm:70,chord:"Em",allowMute:true});mk();
  document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{stopAll();p=b.dataset.p;mk()});document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>E.tone(E.OPEN[+b.dataset.t]));
@@ -224,7 +227,12 @@ function tools(){nav("tools");const all=Object.keys(CH);
   tu=L.on_("pitch",p=>{if(!p){return}let bi=0,bc=1e9;E.OPEN.forEach((f,i)=>{const c=1200*Math.log2(p.f/f);if(Math.abs(c)<Math.abs(bc)){bc=c;bi=i}});const nm=["E low","A","D","G","B","E high"][bi];const ok=Math.abs(bc)<5;
    w.innerHTML=`<div class="row" style="gap:16px"><b style="font:700 48px/1 'Barlow Condensed'" class="${ok?"ok":""}">${nm}</b><span>${bc>0?"+":""}${Math.round(bc)} cents · ${ok?"in tune ✓":bc>0?"too high: loosen":"too low: tighten"}</span></div><svg viewBox="0 0 300 30" width="100%" height="30"><rect x="0" y="10" width="300" height="10" rx="5" fill="var(--line)"/><rect x="142" y="6" width="16" height="18" rx="3" fill="var(--ok)" opacity=".35"/><circle cx="${150+Math.max(-1,Math.min(1,bc/50))*140}" cy="15" r="8" fill="${ok?"var(--ok)":"var(--hot)"}"/></svg>`})};
  $("[data-cal]").onclick=async()=>{S.lat=null;await liveOn()};
- if($("[data-pws]"))$("[data-pws]").onclick=()=>{try{localStorage.setItem("gl-pass",$("[data-pw]").value.trim())}catch(e){}toast("Passcode saved on this device.")}}
+ renderAcct()}
+function renderAcct(){const el=$("[data-acct]");if(!el)return;
+ if(sbUser){el.innerHTML=`<p>Logged in as <b>${esc(sbUser.email)}</b>. The tutor and progress sync are on.</p><button data-so>Log out</button>`;el.querySelector("[data-so]").onclick=async()=>{await sb.auth.signOut();sbUser=null;renderAcct()};return}
+ el.innerHTML=`<p class="mute small">Log in to use the AI tutor and sync progress between your devices. You'll get a login link by email.</p><div class="row"><input type="email" data-em placeholder="you@example.com" autocomplete="email" style="min-height:44px;padding:0 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);flex:1;min-width:200px"><button class="pri" data-sl>Email me a link</button></div><p class="small" data-msg></p>`;
+ el.querySelector("[data-sl]").onclick=async()=>{const em=el.querySelector("[data-em]").value.trim(),m=el.querySelector("[data-msg]");if(!/^\S+@\S+\.\S+$/.test(em)){m.textContent="Enter your email address first.";return}m.textContent="Sending…";
+  const {error}=await sb.auth.signInWithOtp({email:em,options:{emailRedirectTo:CFG.site,shouldCreateUser:false}});m.textContent=error?"Couldn't send the link: "+error.message:"Check your email and open the link on this device."}}
 function route(){stopAll();const h=location.hash.slice(1);
  if(h.startsWith("lesson-"))lesson(h.slice(7));else if(h.startsWith("song-"))songView(h.slice(5));else if(h==="songs")songs();else if(h==="practice")practice();else if(h==="tools")tools();else home()}
 const lb=$("#live");const lset=()=>{if(!lb)return;lb.textContent="🎙 Listen: "+(S.live&&L&&L.on?"on":"off");lb.classList.toggle("on",!!(S.live&&L&&L.on))};
@@ -232,7 +240,11 @@ if(lb)lb.onclick=async()=>{if(S.live&&L&&L.on){L.stop();S.live=false;save();lset
 const qb=$("#quiet");const qset=()=>{qb.textContent="Quiet mode: "+(S.quiet?"on":"off");qb.classList.toggle("on",S.quiet);qb.setAttribute("aria-pressed",String(S.quiet))};
 qb.onclick=()=>{S.quiet=!S.quiet;save();qset();route()};qset();
 addEventListener("hashchange",()=>{curL=null;route();scrollTo(0,0)});route();
-(async()=>{try{if(!(window.claude&&claude.use)){const j=await hostedCall({action:"get"});if(j&&j.s&&typeof j.s==="object"){S=Object.assign(S,j.s);qset();if(!player.on)route()}return}const [db,u,sm]=await Promise.all([claude.use("db"),claude.use("user"),claude.use("sample")]);
+(async()=>{try{if(!(window.claude&&claude.use)){if(!CFG.supabaseUrl)return;await new Promise((res,rej)=>{const sc=document.createElement("script");sc.src="supabase.js";sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)});
+  sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey,{auth:{persistSession:true,detectSessionInUrl:true,flowType:"implicit"}});
+  const pull=async()=>{const j=await hostedCall({action:"get"});if(j&&j._ok&&j.s&&typeof j.s==="object"){S=Object.assign(S,j.s);try{localStorage.setItem("guitarlab2",JSON.stringify(S))}catch(e){}qset();if(!player.on)route()}else if(j&&j._ok)hostedPush()};
+  sb.auth.onAuthStateChange((ev,ses)=>{const was=sbUser;sbUser=ses?ses.user:null;if(ev==="SIGNED_IN"&&!was){setTimeout(pull,0);if(/access_token/.test(location.hash))history.replaceState(null,"",location.pathname+"#home")}renderAcct()});
+  const {data}=await sb.auth.getSession();sbUser=data.session?data.session.user:null;if(sbUser)pull();if(location.hash==="#tools")route();return}const [db,u,sm]=await Promise.all([claude.use("db"),claude.use("user"),claude.use("sample")]);
  if(sm){samp=sm;try{sampImg=!!((await sm.limits()).images)}catch(e){}}
  const id=u&&await u.id();if(db&&id){ref=db.doc("data/users/"+id+"/guitar2");const snap=await Promise.race([ref.get(),new Promise((_,r)=>setTimeout(()=>r(0),10000))]);const d=snap&&snap.exists&&snap.data();
   if(d&&d.s&&typeof d.s==="object"){const keepL=curL,keepI=stepI;S=Object.assign(S,JSON.parse(JSON.stringify(d.s)));qset();if(!player.on){curL=keepL;stepI=keepI;const sc=scrollY;route();scrollTo(0,sc)}}else push()}}catch(e){}})();
