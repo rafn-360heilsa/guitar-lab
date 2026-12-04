@@ -10,7 +10,10 @@ let S={done:{},logs:[],songs:{},recs:[],quiet:false};
 try{const l=JSON.parse(localStorage.getItem("guitarlab2")||"null");if(l)S=Object.assign(S,l)}catch(e){}
 let ref=null,tmr=null,busy=false,again=false;
 function save(){try{localStorage.setItem("guitarlab2",JSON.stringify(S))}catch(e){}clearTimeout(tmr);tmr=setTimeout(push,900)}
-async function push(){if(!ref)return;if(busy){again=true;return}busy=true;try{await ref.set({s:JSON.parse(JSON.stringify(S))})}catch(e){}busy=false;if(again){again=false;push()}}
+async function push(){if(!ref){return hostedPush()}if(busy){again=true;return}busy=true;try{await ref.set({s:JSON.parse(JSON.stringify(S))})}catch(e){}busy=false;if(again){again=false;push()}}
+const passc=()=>{try{return localStorage.getItem("gl-pass")||""}catch(e){return""}};
+async function hostedCall(body){const C=window.GLCONFIG||{};if(!C.tutorUrl||!passc())return null;const r=await fetch(C.tutorUrl,{method:"POST",headers:{"content-type":"application/json","x-gl-pass":passc()},body:JSON.stringify(body)});return r.ok?r.json():null}
+async function hostedPush(){try{await hostedCall({action:"set",s:JSON.parse(JSON.stringify(S))})}catch(e){}}
 const best=p=>S.logs.filter(l=>l.p===p[0]+"|"+p[1]).reduce((m,l)=>Math.max(m,+l.n||0),0);
 const song=id=>SONGS.find(s=>s.id===id);
 const work=s=>{const v=S.songs[s.id]&&+S.songs[s.id].bpm;return v||Math.max(50,Math.round(s.bpm*0.6/5)*5)};
@@ -229,7 +232,7 @@ if(lb)lb.onclick=async()=>{if(S.live&&L&&L.on){L.stop();S.live=false;save();lset
 const qb=$("#quiet");const qset=()=>{qb.textContent="Quiet mode: "+(S.quiet?"on":"off");qb.classList.toggle("on",S.quiet);qb.setAttribute("aria-pressed",String(S.quiet))};
 qb.onclick=()=>{S.quiet=!S.quiet;save();qset();route()};qset();
 addEventListener("hashchange",()=>{curL=null;route();scrollTo(0,0)});route();
-(async()=>{try{if(!(window.claude&&claude.use))return;const [db,u,sm]=await Promise.all([claude.use("db"),claude.use("user"),claude.use("sample")]);
+(async()=>{try{if(!(window.claude&&claude.use)){const j=await hostedCall({action:"get"});if(j&&j.s&&typeof j.s==="object"){S=Object.assign(S,j.s);qset();if(!player.on)route()}return}const [db,u,sm]=await Promise.all([claude.use("db"),claude.use("user"),claude.use("sample")]);
  if(sm){samp=sm;try{sampImg=!!((await sm.limits()).images)}catch(e){}}
  const id=u&&await u.id();if(db&&id){ref=db.doc("data/users/"+id+"/guitar2");const snap=await Promise.race([ref.get(),new Promise((_,r)=>setTimeout(()=>r(0),10000))]);const d=snap&&snap.exists&&snap.data();
   if(d&&d.s&&typeof d.s==="object"){const keepL=curL,keepI=stepI;S=Object.assign(S,JSON.parse(JSON.stringify(d.s)));qset();if(!player.on){curL=keepL;stepI=keepI;const sc=scrollY;route();scrollTo(0,sc)}}else push()}}catch(e){}})();
