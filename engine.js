@@ -76,7 +76,7 @@ Player.prototype.sched=function(t){const o=this.o,c=this.cell,b=this.bar,sym=o.p
  if(o.click!==false||b<0)click(t,c===0?2:beat?1:0,o.liveClick);let chord=null;
  if(b>=0&&o.bars&&o.bars.length){const bb=o.bars[b%o.bars.length];chord=bb[Math.min(bb.length-1,Math.floor(c*bb.length/this.cells))]}else if(b>=0)chord=o.chord||null;
  if(b>=0&&sym!=="-"&&o.guitar!==false){if(o.muted||!chord)mutedStrum(t,sym);else strum(t,this.CH,chord,sym,o.capo||0)}
- const ev={t,cell:c,bar:b,chord,sym};this.q.push(ev);this.slots.push(ev);if(this.slots.length>48)this.slots.shift()};
+ const ev={t,cell:c,bar:b,chord,sym};this.q.push(ev);this.slots.push(ev);if(this.slots.length>600)this.slots.shift()};
 Player.prototype.stop=function(){this.on=false;clearInterval(this.iv);this.q=[];voices.forEach(v=>{try{v.stop()}catch(e){}});voices=[]};
 
 /* Decode and analyze a recorded file */

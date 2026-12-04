@@ -85,6 +85,13 @@ textarea{width:100%;min-height:80px;border-radius:10px;border:1.5px solid var(--
 input.num{width:96px;min-height:44px;padding:0 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg)}
 .timer{font:700 64px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
 .sec-tabs{display:flex;gap:6px;flex-wrap:wrap}
+.coach{border-color:var(--wood);border-width:2px}.avatar{width:46px;height:46px;border-radius:50%;background:var(--wood);display:flex;align-items:center;justify-content:center;font-size:24px;flex:none}
+.goal{border:2px solid var(--wood);border-radius:12px;padding:10px 14px;background:color-mix(in srgb,var(--wood) 8%,transparent)}
+.verdict{border-radius:12px;padding:12px 14px;font:700 26px/1.1 "Barlow Condensed",sans-serif;background:color-mix(in srgb,var(--hot) 14%,transparent);border:2px solid var(--hot)}
+.verdict.pass{background:color-mix(in srgb,var(--ok) 16%,transparent);border-color:var(--ok);color:var(--ok)}
+button.ghost{background:transparent;border-style:dashed}
+.plan{margin:6px 0 4px;padding-left:22px;display:grid;gap:6px}.plan a{text-decoration:none}.plan li.pdone a{text-decoration:line-through;opacity:.6}
+.steps i.p{background:var(--ok)}.li.part .ck{border-color:var(--hot);color:var(--hot)}
 .hint{border:1.5px dashed var(--line);border-radius:12px;padding:10px 12px;font-size:15px}
 </style>
 <main><div class="wrap" id="view"><p class="mute">Loading your lessons…</p></div></main>

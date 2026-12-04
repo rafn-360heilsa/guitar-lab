@@ -2,7 +2,7 @@
 (function(root){
 const E=root.GLE;const L={on:false,lat:0.03,listeners:{onset:[],chord:[],pitch:[],level:[]}};
 const CLICK_LO=1750,CLICK_HI=2050;
-let ctx,src,node,stream,sr,buf,bufLen,writeAbs=0,procAbs=0,prev=null,fluxHist=[],lastOn=-1,chordT=0,pitchT=0,cands=null,capo=0,hold=[];
+let noise=[];let ctx,src,node,stream,sr,buf,bufLen,writeAbs=0,procAbs=0,prev=null,fluxHist=[],lastOn=-1,chordT=0,pitchT=0,cands=null,capo=0,hold=[];
 const N=1024,H=256;
 function emit(k,v){L.listeners[k].forEach(f=>{try{f(v)}catch(e){}})}
 L.on_=(k,f)=>{L.listeners[k].push(f);return()=>{L.listeners[k]=L.listeners[k].filter(g=>g!==f)}};
@@ -28,10 +28,10 @@ function slice(start,n){const x=new Float32Array(n);for(let i=0;i<n;i++)x[i]=buf
 function step(a){const x=slice(a,N);const re=new Float32Array(N),im=new Float32Array(N);for(let i=0;i<N;i++)re[i]=x[i]*(0.5-0.5*Math.cos(2*Math.PI*i/(N-1)));fftIn(re,im);
  const lo=Math.floor(60*N/sr),hi=Math.floor(7000*N/sr),c1=Math.floor(CLICK_LO*N/sr),c2=Math.ceil(CLICK_HI*N/sr);const m=new Float32Array(hi);for(let k=lo;k<hi;k++)m[k]=Math.log1p(10*Math.hypot(re[k],im[k]));
  let s=0;if(prev)for(let k=lo;k<hi;k++){if(k>=c1&&k<=c2)continue;const dd=m[k]-prev[k];if(dd>0)s+=dd}prev=m;
- fluxHist.push({t:(a+N/2)/sr,s});if(fluxHist.length>60)fluxHist.shift();const n=fluxHist.length;if(n<12)return;
+ fluxHist.push({t:(a+N/2)/sr,s});if(fluxHist.length>60)fluxHist.shift();noise.push(s);if(noise.length>600)noise.shift();const n=fluxHist.length;if(n<12)return;
  const i=n-4,v=fluxHist[i].s;for(let j=i-3;j<=i+3;j++)if(j!==i&&fluxHist[j].s>v)return;
  const w=fluxHist.slice(Math.max(0,n-50),n).map(o=>o.s).sort((p,q)=>p-q);const med=w[w.length>>1],p90=w[Math.floor(w.length*0.9)];
- const thr=med+Math.max(0.35*(p90-med),L.floor||3);if(v<thr)return;const t=fluxHist[i].t;if(t-lastOn<0.07)return;lastOn=t;emit("onset",{t,s:v,thr})}
+ const ns=noise.slice().sort((p,q)=>p-q),nf=ns[Math.floor(ns.length*0.2)]||0;const thr=Math.max(med+0.35*(p90-med),nf*2.2+(L.floor||1.5));if(v<thr)return;const t=fluxHist[i].t;if(t-lastOn<0.07)return;lastOn=t;L.count=(L.count||0)+1;emit("onset",{t,s:v,thr})}
 function fftIn(re,im){const n=re.length;for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
  for(let len=2;len<=n;len<<=1){const a=-2*Math.PI/len,wr=Math.cos(a),wi=Math.sin(a);for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let k=0;k<len/2;k++){const h=i+k+len/2,vr=re[h]*cr-im[h]*ci,vi=re[h]*ci+im[h]*cr;re[h]=re[i+k]-vr;im[h]=im[i+k]-vi;re[i+k]+=vr;im[i+k]+=vi;const nr=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=nr}}}}
 function chordFrame(){const n=8192;const x=slice(writeAbs-n,n);let e=0;for(let i=0;i<n;i++)e+=x[i]*x[i];if(e/n<1e-6){emit("chord",{n:null});return}
@@ -50,5 +50,6 @@ L.calibrate=async()=>{await L.start();const c=E.ac(),times=[],got=[];const off=L
  for(let i=0;i<8;i++){const t=c.currentTime+0.6+i*0.45;times.push(t);const len=Math.floor(c.sampleRate*0.02),b=c.createBuffer(1,len,c.sampleRate),d=b.getChannelData(0);for(let k=0;k<len;k++)d[k]=(Math.random()*2-1)*(1-k/len);const s=c.createBufferSource();s.buffer=b;s.connect(c.destination);s.start(t)}
  await new Promise(r=>setTimeout(r,(0.6+8*0.45+0.4)*1000));off();const lags=[];times.forEach(t=>{const m=got.filter(g=>g>t-0.02&&g<t+0.4).sort((a,b)=>a-b)[0];if(m!=null)lags.push(m-t)});
  if(lags.length>=5){lags.sort((a,b)=>a-b);L.lat=lags[lags.length>>1];return{ok:true,lat:L.lat}}L.lat=(c.outputLatency||0.02)+(c.baseLatency||0.01)+0.012;return{ok:false,lat:L.lat}};
+L.ensure=async()=>{if(L.on)return true;await L.start();return true};
 root.GLL=L;
 })(window);
