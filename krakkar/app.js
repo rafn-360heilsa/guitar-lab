@@ -68,17 +68,28 @@ function stickers(){document.body.className="map";view.innerHTML=`<header class=
 function play(i){const lv=LEVELS[i];if(!lv||!open(i)){location.hash="";return}stopLevel&&stopLevel();document.body.className="play";let un=null,alive=true,timers=[],raf=0;
  const after=(f,ms)=>timers.push(setTimeout(()=>{if(alive)f()},ms));
  stopLevel=()=>{alive=false;un&&un();un=null;timers.forEach(clearTimeout);cancelAnimationFrame(raf)};
- view.innerHTML=`<header class="top"><button class="pill btn" id="x" aria-label="Til baka">✕</button><div class="bar"><i id="pg"></i></div><span class="pill" id="cnt"></span></header>
+ view.innerHTML=`<header class="top"><button class="pill btn" id="x" aria-label="Til baka">✕</button><div class="bar"><i id="pg"></i></div><span class="pill" id="cnt"></span><button class="pill btn" id="re" aria-label="Byrja aftur">↻</button></header>
  <div class="hero small">${PLOKKI}<div class="bubble" id="say"></div></div><div id="stage"></div><div id="ribbon"></div><div class="cta"><button class="big" id="go"></button><button class="ghost" id="alt" hidden></button></div>`;
- $("#x").onclick=()=>{location.hash=""};
+ $("#x").onclick=()=>{location.hash=""};$("#re").onclick=()=>play(i);
  const say=(t,si)=>{$("#say").innerHTML=(si!=null?`<span class="chip" style="--c:${STR[si].col}">${STR[si].n}</span>`:"")+esc(t)},stage=$("#stage"),go=$("#go"),alt=$("#alt"),prog=(a,b)=>{$("#pg").style.width=Math.round(100*a/b)+"%";$("#cnt").textContent=a+"/"+b};
  const btn=(t,f,cls)=>{go.textContent=t;go.onclick=f;go.className="big "+(cls||"");go.hidden=!t},altBtn=(t,f)=>{alt.textContent=t||"";alt.onclick=f||null;alt.hidden=!t};
  const good=()=>{ding();const p=view.querySelector(".plokki");p&&(p.classList.remove("hop"),void p.getBoundingClientRect(),p.classList.add("hop"))};
- function finish(stars,note){stopLevel();stopLevel=null;const first=!S.stars[lv.id];S.stars[lv.id]=Math.max(S.stars[lv.id]||0,stars);const newSt=!S.stickers.includes(lv.id);if(newSt)S.stickers.push(lv.id);S.days[today()]=(S.days[today()]||0)+1;save();fanfare();confetti();
+ function finish(stars,note,rp){stopLevel();stopLevel=null;const first=!S.stars[lv.id];S.stars[lv.id]=Math.max(S.stars[lv.id]||0,stars);const newSt=!S.stickers.includes(lv.id);if(newSt)S.stickers.push(lv.id);S.days[today()]=(S.days[today()]||0)+1;save();fanfare();confetti();
   const nx=LEVELS[i+1],enough=S.days[today()]>=3;
   view.innerHTML=`<div class="win"><div class="winstars">${[1,2,3].map(k=>`<i class="${stars>=k?"on":""}" style="animation-delay:${k*0.25}s">★</i>`).join("")}</div><h1>${stars===3?"Frábært!":stars===2?"Vel gert!":"Flott!"}</h1>${newSt?`<div class="newst"><span>${lv.st[0]}</span><small>Nýr límmiði: ${esc(lv.st[1])}</small></div>`:""}
-  ${PLOKKI}<p class="winmsg">${enough?"Nóg í dag! 🌙 Sjáumst á morgun.":note||""}</p><div class="cta">${nx&&!enough?`<button class="big" id="nx">Áfram →</button>`:`<button class="big" id="hm">Kort</button>`}<button class="ghost" id="ag">Aftur</button>${nx&&enough?`<button class="ghost" id="nx">Spila meira</button>`:nx?`<button class="ghost" id="hm">Kort</button>`:""}</div></div>`;
-  const q=id=>view.querySelector("#"+id);q("nx")&&(q("nx").onclick=()=>{location.hash="bord-"+nx.id});q("hm")&&(q("hm").onclick=()=>{location.hash=""});q("ag").onclick=()=>play(i)}
+  ${PLOKKI}<p class="winmsg">${enough?"Nóg í dag! 🌙 Sjáumst á morgun.":note||""}</p>${rp||""}
+  <div class="cta">${enough||!nx?`<button class="big" id="hm">Kort</button><button class="ghost" id="ag">↻ Aftur</button>${nx?`<button class="ghost" id="nx">Spila meira →</button>`:""}`
+   :stars<3?`<button class="big" id="ag">↻ Aftur: náðu ★★★</button><button class="ghost" id="nx">Áfram →</button>`:`<button class="big" id="nx">Áfram →</button><button class="ghost" id="ag">↻ Aftur</button>`}
+   <div class="row2">${i>0?`<button class="ghost" id="pv">← Fyrra borð</button>`:""}${enough||!nx?"":`<button class="ghost" id="hm">Kort</button>`}</div></div></div>`;
+  const q=id=>view.querySelector("#"+id);q("nx")&&(q("nx").onclick=()=>{location.hash="bord-"+nx.id});q("hm")&&(q("hm").onclick=()=>{location.hash=""});q("ag").onclick=()=>{scrollTo(0,0);play(i)};q("pv")&&(q("pv").onclick=()=>{location.hash="bord-"+LEVELS[i-1].id})}
+ /* the honest part: what the mic actually heard, in few words, with pictures */
+ const PARENT=`<details class="foreldri"><summary>Fyrir foreldra: hvað heyrir appið?</summary><p>Hljóðneminn heyrir hvaða nóta kom og hvenær. Hann sér ekki fingurna og heyrir ekki hvort strengurinn suðaði. Ef barnið spilaði rétt en ekkert gerðist var nótan of lág: færið símann nær gítarnum.</p></details>`;
+ const NOMIC=`<div class="rep"><p>Enginn hljóðnemi, svo ekkert var mælt. Ýtt var á „Búið“.</p></div>`;
+ const starRule=(a,b)=>`<p class="rule">★★★ = ${a?`${a} villur eða færri`:"engin villa"} · ★★ = ${b} eða færri</p>`;
+ function noteReport(steps,wrongAt,labelOf,a,b){const N=steps.length,first=wrongAt.filter(x=>!x).length,worst=wrongAt.reduce((m,x,j)=>x>wrongAt[m]?j:m,0);
+  return`<div class="rep"><h2>Svona gekk</h2><div class="dots">${steps.map((x,j)=>`<span class="${wrongAt[j]?"so":"ok"}" style="--c:${x.c}" title="${esc(labelOf(j))}">${esc(x.t)}</span>`).join("")}</div>
+  <p class="big1">✅ ${first} af ${N} í fyrstu tilraun</p>${first<N?`<p>🟡 ${N-first} ${N-first===1?"þurfti":"þurftu"} aðra tilraun. Erfiðast: <b>${esc(labelOf(worst))}</b></p>`:"<p>Allt rétt í fyrstu tilraun! 🎉</p>"}${starRule(a,b)}${PARENT}</div>`}
+ const report=(steps,wrongAt,labelOf,a,b)=>mic?noteReport(steps,wrongAt,labelOf,a,b):NOMIC;
  const starsFor=(miss,a,b)=>miss<=a?3:miss<=b?2:1;
 
  /* any string, N times */
@@ -88,31 +99,35 @@ function play(i){const lv=LEVELS[i];if(!lv||!open(i)){location.hash="";return}st
 
  /* pluck the string that is asked for */
  function stringGame(){let seq=lv.seq;if(!seq){seq=[];let prev=-1;for(let k=0;k<lv.n;k++){let s;do{s=lv.pool[Math.floor(Math.random()*lv.pool.length)]}while(s===prev&&lv.pool.length>1);seq.push(s);prev=s}}
-  let k=0,miss=0,help=false;const N=seq.length;
+  let k=0,miss=0,help=false;const N=seq.length,wrongAt=new Array(N).fill(0);
   const show=()=>{const si=seq[k];prog(k,N);stage.innerHTML=neckSVG(lv.show||help?{lit:[si]}:{});say(lv.show||help?(si===0&&lv.id==="thykkur"?"Þykkasti strengurinn":si===5&&lv.id==="thykkur"?"Þynnsti strengurinn":"Plokkaðu þennan"):"Hvar er hann?",si)};
-  const right=()=>{wiggle(stage,seq[k]);good();k++;help=false;if(k>=N){prog(N,N);after(()=>finish(starsFor(miss,1,3)),500)}else after(show,450)};
-  const wrong=si=>{miss++;oops();help=true;say(`Úps! Þetta var ${STR[si].n}. Reyndu`,seq[k]);stage.innerHTML=neckSVG({lit:[seq[k]]});stage.classList.remove("shake");void stage.offsetWidth;stage.classList.add("shake")};
+  const right=()=>{wiggle(stage,seq[k]);good();k++;help=false;if(k>=N){prog(N,N);after(()=>finish(starsFor(miss,1,3),"",report(seq.map(si=>({c:STR[si].col,t:STR[si].n})),wrongAt,j=>"strengur "+STR[seq[j]].n,1,3)),500)}else after(show,450)};
+  const wrong=si=>{miss++;wrongAt[k]++;oops();help=true;say(`Úps! Þetta var ${STR[si].n}. Reyndu`,seq[k]);stage.innerHTML=neckSVG({lit:[seq[k]]});stage.classList.remove("shake");void stage.offsetWidth;stage.classList.add("shake")};
   stage.innerHTML=neckSVG();say(lv.say);prog(0,N);
   btn("Byrja",async()=>{const ok=await startMic();if(!alive)return;show();if(ok){btn("");un=hear(E.OPEN,si=>{if(si===seq[k])right();else wrong(si)})}else btn("Búið ✓",right)})}
 
  /* pluck on the beat */
- function beatGame(){const N=lv.beats,dt=60/lv.bpm,si=lv.si;let t0=0,hits=new Array(N).fill(false),started=false;
+ function beatGame(){const N=lv.beats,dt=60/lv.bpm,si=lv.si;let t0=0,hits=new Array(N).fill(false),offs=new Array(N).fill(null),started=false;
   const stones=()=>`<div class="stones">${hits.map((h,j)=>`<i data-b="${j}" class="${h?"hit":""}"></i>`).join("")}</div>`;
   stage.innerHTML=neckSVG({lit:[si]})+stones();say(lv.say);prog(0,N);
-  const tap=t=>{if(!started)return;const j=Math.round((t-t0)/dt);if(j<0||j>=N||hits[j])return;if(Math.abs(t-(t0+j*dt))>Math.min(0.2,dt*0.34))return;hits[j]=true;const el=stage.querySelector(`[data-b="${j}"]`);el&&el.classList.add("hit");wiggle(stage,si);prog(hits.filter(Boolean).length,N)};
+  const tap=t=>{if(!started)return;const j=Math.round((t-t0)/dt);if(j<0||j>=N||hits[j])return;if(Math.abs(t-(t0+j*dt))>Math.min(0.2,dt*0.34))return;hits[j]=true;offs[j]=t-(t0+j*dt);const el=stage.querySelector(`[data-b="${j}"]`);el&&el.classList.add("hit");wiggle(stage,si);prog(hits.filter(Boolean).length,N)};
+  const beatReport=h=>{const o=offs.filter(x=>x!=null),m=median(o);
+   return`<div class="rep"><h2>Svona gekk</h2><div class="stones">${hits.map(x=>`<i class="${x?"hit":""}"></i>`).join("")}</div><p class="big1">🟢 ${h} af ${N} í takt</p>
+   ${h<N?`<p>⚪ ${N-h} ${N-h===1?"steinn":"steinar"} án plokks${mic?" (eða of langt frá taktinum)":""}.</p>`:""}${mic&&o.length>=4&&Math.abs(m)>0.08?`<p>Þú varst oftast aðeins ${m<0?"<b>á undan</b> taktinum. Bíddu eftir smellinum.":"<b>á eftir</b> taktinum. Hlustaðu á smellinn."}</p>`:""}
+   <p class="rule">★★★ = 8 af hverjum 10 · ★★ = helmingur</p>${mic?PARENT:`<p class="rule">Enginn hljóðnemi: smellirnir á trommuna voru taldir.</p>`}</div>`};
   btn("Byrja",async()=>{const ok=await startMic();if(!alive)return;const c=E.ac();t0=c.currentTime+0.5+4*dt;for(let b=-4;b<N;b++)click(0.5+(b+4)*dt,b<0||b%4===0);started=true;
    if(ok){btn("");un=hear(E.OPEN,(i,r)=>tap(r.t0-0.03))}else{say("Smelltu í takt!");btn("🥁",()=>{},"drum");go.onpointerdown=()=>tap(E.now()-0.02)}
    let last=-9;const loop=()=>{if(!alive)return;const j=Math.floor((E.now()-t0)/dt+0.5);if(j!==last){last=j;if(j<0)say(String(j+5));else if(j===0)say("Nú!");stage.querySelectorAll(".stones i").forEach((el,q)=>el.classList.toggle("now",q===j));const p=view.querySelector(".plokki");if(p&&j>=0&&j<N){p.classList.remove("hop");void p.getBoundingClientRect();p.classList.add("hop")}}
-    if(E.now()>t0+N*dt+0.3){const h=hits.filter(Boolean).length;finish(h>=N*0.8?3:h>=N*0.5?2:1,`${h} af ${N} í takt`);return}raf=requestAnimationFrame(loop)};loop()})}
+    if(E.now()>t0+N*dt+0.3){const h=hits.filter(Boolean).length;finish(h>=N*0.8?3:h>=N*0.5?2:1,`${h} af ${N} í takt`,beatReport(h));return}raf=requestAnimationFrame(loop)};loop()})}
 
  /* notes one at a time: the game waits for the right note */
- function noteGame(tune,isSong){const N=tune.length,set=[...new Set(tune.map(x=>x[0]))];let k=0,miss=0,listening=false;
+ function noteGame(tune,isSong){const N=tune.length,set=[...new Set(tune.map(x=>x[0]))];let k=0,miss=0,listening=false,wrongAt=new Array(N).fill(0);
   const ribbon=()=>{$("#ribbon").innerHTML=`<div class="rib">${tune.slice(k,k+7).map((x,j)=>{const [s,f]=NOTE[x[0]];return `<span class="nb ${j===0?"cur":""}" style="--c:${STR[s].col}">${f}<small>${IS[x[0]]}</small></span>`}).join("")}</div>`};
   const show=()=>{const [s,f]=NOTE[tune[k][0]];prog(k,N);stage.innerHTML=neckSVG({lit:[s],dot:[s,f]});ribbon();say(f===0?`Opinn strengur ${STR[s].n}`:`Fingur ${f} · band ${f} · strengur ${STR[s].n}`)};
-  const right=()=>{wiggle(stage,NOTE[tune[k][0]][0]);if(isSong){pluckSilent()}else good();k++;if(k>=N){prog(N,N);$("#ribbon").innerHTML="";after(()=>finish(starsFor(miss,2,6)),500)}else show()};
+  const right=()=>{wiggle(stage,NOTE[tune[k][0]][0]);if(isSong){pluckSilent()}else good();k++;if(k>=N){prog(N,N);$("#ribbon").innerHTML="";after(()=>finish(starsFor(miss,2,6),"",report(tune.map(x=>{const [s,f]=NOTE[x[0]];return{c:STR[s].col,t:String(f)}}),wrongAt,j=>{const [s,f]=NOTE[tune[j][0]];return f?`strengur ${STR[s].n}, band ${f}`:`opinn strengur ${STR[s].n}`},2,6)),500)}else show()};
   const pluckSilent=()=>{const p=view.querySelector(".plokki");p&&(p.classList.remove("hop"),void p.getBoundingClientRect(),p.classList.add("hop"))};
-  const wrong=()=>{miss++;stage.classList.remove("shake");void stage.offsetWidth;stage.classList.add("shake")};
-  const begin=async()=>{const ok=await startMic();if(!alive)return;listening=true;altBtn("");show();if(ok){btn("");un&&un();un=hear(set.map(freqOf),j=>{if(!listening)return;if(set[j]===tune[k][0])right();else wrong()})}else btn("Búið ✓",right)};
+  const wrong=()=>{miss++;wrongAt[k]++;stage.classList.remove("shake");void stage.offsetWidth;stage.classList.add("shake")};
+  const begin=async()=>{const ok=await startMic();if(!alive)return;listening=true;k=0;miss=0;wrongAt.fill(0);altBtn("");show();if(ok){btn("");un&&un();un=hear(set.map(freqOf),j=>{if(!listening)return;if(set[j]===tune[k][0])right();else wrong()})}else btn("Búið ✓",right)};
   const demo=()=>{E.ac();const bt=60/(lv.bpm||90);let t=0.15;listening=false;tune.forEach(x=>{pluckS(freqOf(x[0]),t,x[1]*bt*0.95);t+=x[1]*bt});deaf(t+0.3);say("Hlustaðu 👂");btn("");altBtn("");let q=0,acc=0.15;tune.forEach((x,j)=>{after(()=>{const [s,f]=NOTE[x[0]];stage.innerHTML=neckSVG({lit:[s],dot:[s,f]});$("#ribbon").innerHTML=`<div class="rib">${tune.slice(j,j+7).map((y,m)=>{const [s2,f2]=NOTE[y[0]];return `<span class="nb ${m===0?"cur":""}" style="--c:${STR[s2].col}">${f2}<small>${IS[y[0]]}</small></span>`}).join("")}</div>`},acc*1000);acc+=x[1]*bt});after(intro,(t+0.2)*1000)};
   const intro=()=>{k=0;stage.innerHTML=neckSVG();$("#ribbon").innerHTML="";ribbon();say(isSong?lv.t:lv.say);prog(0,N);btn("Byrja",begin);altBtn(isSong?"👂 Hlusta fyrst":"",isSong?demo:null)};
   intro()}
