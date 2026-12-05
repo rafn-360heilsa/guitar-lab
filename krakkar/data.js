@@ -14,7 +14,13 @@ const TUNES={
  bjollur:T("E4 E4 E4:2 E4 E4 E4:2 E4 G4 C4:1.5 D4:.5 E4:4 F4 F4 F4:1.5 F4:.5 F4 E4 E4 E4:.5 E4:.5 E4 D4 D4 E4 D4:2 G4:2"),
  abcd:T("G3 G3 D4 D4 E4 E4 D4:2 C4 C4 B3 B3 A3 A3 G3:2 D4 D4 C4 C4 B3 B3 A3:2 D4 D4 C4 C4 B3 B3 A3:2 G3 G3 D4 D4 E4 E4 D4:2 C4 C4 B3 B3 A3 A3 G3:2")};
 const LEVELS=[
- {g:"Strengirnir",id:"hallo",t:"Halló gítar",ic:"👋",kind:"any",n:6,say:"Plokkaðu streng!",st:["🐑","kind"]},
+ {g:"Gítarinn minn",id:"hlutar",t:"Hlutar gítarsins",ic:"🎸",kind:"lesson",lesson:"parts",st:["🦕","risaeðla"]},
+ {id:"halda",t:"Sitja og halda",ic:"🪑",kind:"lesson",lesson:"hold",st:["🦘","kengúra"]},
+ {id:"thumall",t:"Þumallinn spilar",ic:"👍",kind:"lesson",lesson:"thumb",st:["🐵","api"]},
+ {id:"fingur",t:"Fingurnir 1 2 3 4",ic:"✋",kind:"lesson",lesson:"fingers",st:["🦀","krabbi"]},
+ {id:"yta",t:"Hvar á að ýta?",ic:"👉",kind:"lesson",lesson:"press",st:["🐜","maur"]},
+ {id:"nofn",t:"Nöfn strengjanna",ic:"🦎",kind:"lesson",lesson:"names",st:["🦎","eðla"]},
+ {g:"Strengirnir",id:"hallo",t:"Halló gítar",ic:"👋",kind:"any",n:6,say:"Plokkaðu streng með þumlinum!",st:["🐑","kind"]},
  {id:"thykkur",t:"Þykkur og þunnur",ic:"🐘",kind:"strings",seq:[0,0,5,5,0,5],show:true,say:"Plokkaðu strenginn sem lýsir",st:["🐋","hvalur"]},
  {id:"s123",t:"Strengir 1 2 3",ic:"1️⃣",kind:"strings",pool:[5,4,3],n:8,show:true,say:"Plokkaðu strenginn sem lýsir",st:["🐴","hestur"]},
  {id:"s456",t:"Strengir 4 5 6",ic:"6️⃣",kind:"strings",pool:[2,1,0],n:8,show:true,say:"Plokkaðu strenginn sem lýsir",st:["🦊","refur"]},
@@ -31,6 +37,8 @@ const LEVELS=[
  {id:"bjollur",t:"Jólabjöllur",ic:"🔔",kind:"song",tune:"bjollur",bpm:110,st:["🦌","hreindýr"]},
  {g:"Meira",id:"ga",t:"Strengur 3",ic:"🟢",kind:"notes",seq:"G3 A3 G3 A3 B3 A3 G3 G3 A3 B3 C4 B3 A3 G3",say:"G og A á streng 3",st:["🐕","hundur"]},
  {id:"abcd",t:"ABCD lagið",ic:"🔤",kind:"song",tune:"abcd",bpm:100,st:["🐈","köttur"]},
- {g:"Frjálst",id:"jam",t:"Frjálst spil",ic:"🎉",kind:"jam",free:true,st:["🦄","einhyrningur"]}];
+ {g:"Frjálst",id:"jam",t:"Frjálst spil",ic:"🎉",kind:"jam",free:true,st:["🦄","einhyrningur"]},
+ /* not on the path: opened from the card at the top of the map */
+ {id:"stilla",t:"Stilla gítarinn",ic:"🎚️",kind:"tuner",hide:true,st:["🦜","páfagaukur"]}];
 root.GK={STR,NOTE,IS,TUNES,LEVELS,T};
 })(window);

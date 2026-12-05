@@ -153,14 +153,43 @@ button.pri{background:var(--hot);color:#fff;border-radius:16px;font-weight:800;p
 .kn.au{opacity:.5;filter:saturate(.6)}.kn.mh{opacity:0}.kn.mh.hit,.kn.mh.late,.kn.mh.so{opacity:1}
 #kx{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 .jbar{display:flex;gap:8px;justify-content:center;margin:10px 0}.jbar span{padding:8px 16px;border-radius:14px;background:#fff;font:800 22px var(--hd);box-shadow:0 3px 0 #c9dbea}.jbar span.on{background:var(--hot);color:#fff}
+
+/* learn.js: lessons, kids' tuner, guitar map */
+.lcard{display:grid;justify-items:center;gap:8px}.lcard svg{display:block;width:100%;height:auto}
+.lcard .gtr{max-height:52vh;width:auto;max-width:100%}.lcard .kid{max-height:40vh;width:auto;max-width:100%}.lcard .hand{max-height:32vh;width:auto;max-width:100%}
+.gtr [data-t],.hand .fg,.opt,.lopts button{cursor:pointer}
+.hint{animation:hintp .7s ease-in-out infinite;filter:drop-shadow(0 0 5px #ffd43b) drop-shadow(0 0 5px #ffd43b)}@keyframes hintp{50%{opacity:.55}}
+.okk{filter:drop-shadow(0 0 6px #1f9d55) drop-shadow(0 0 6px #1f9d55)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}.opt{border-radius:18px;background:#f3f7fb;border:3px solid var(--line);padding:4px}.opt.okk{border-color:var(--ok);filter:none;background:#e6f6ec}.opt.hint{border-color:var(--sun);filter:none}
+.hlab{font:800 17px var(--hd);fill:#fff;text-anchor:middle}.hcap{font:700 13px var(--hd);fill:#5d6b82;text-anchor:middle}
+.tsn{font:800 11px var(--hd);fill:#fff;text-anchor:middle}.bigx{font:800 44px var(--hd);fill:#e5484d;text-anchor:middle}
+.pfn{font:800 15px var(--hd);fill:#5d6b82;text-anchor:middle}.pzn{font:700 13px var(--hd);fill:#5d6b82;text-anchor:middle}.pmk{font:800 18px var(--hd);fill:#fff;text-anchor:middle}
+.lnames{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;width:100%}.lnames span{background:var(--c);color:#fff;border-radius:16px;display:grid;justify-items:center;padding:10px 0;font-weight:800}.lnames b{font-size:30px;line-height:1}.lnames small{opacity:.9}
+.lopts{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;width:100%}.lopts button{min-height:60px;border-radius:16px;background:#f3f7fb;border:3px solid var(--line);font:800 26px var(--hd)}.lopts button.okk{background:var(--ok);color:#fff;border-color:var(--ok);filter:none}
+.side{margin:0 0 10px}.sidebtn{display:grid;justify-items:center;gap:2px;padding:10px 6px;font-size:16px;line-height:1.15;min-height:84px}.sidebtn span{font-size:32px;line-height:1}.sidebtn.hot{background:var(--sun);box-shadow:0 3px 0 #e0a800}
+.stk.fit{padding:6px;border:3px solid transparent}.stk.fit .plokki{width:78%}.stk.fit.on{border-color:var(--hot)}
+.kt{display:grid;gap:8px}.ktchips{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.ktchips button{min-height:54px;border-radius:14px;background:#f3f7fb;border:3px solid var(--line);display:grid;place-items:center;line-height:1.05;opacity:.75}.ktchips b{font:800 20px var(--hd)}.ktchips small{font-size:12px;font-weight:700}
+.ktchips button.cur{background:var(--c);color:#fff;border-color:var(--c);opacity:1;transform:scale(1.06)}.ktchips button.done{border-color:var(--ok);opacity:1}.ktchips button.done small::after{content:" ✓"}
+.ktmain{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:stretch}.kthead svg{display:block;width:100%;height:auto}
+.kpn{font:800 13px var(--hd);text-anchor:middle}.karr{font:800 15px var(--hd);fill:#1d2433;text-anchor:middle}
+.ktmeter{position:relative;border-radius:20px;overflow:hidden;background:linear-gradient(#cfeaff 0 38%,#e6f6ec 38% 62%,#bcdcf5 62%);min-height:250px}
+.ktmeter.near{background:linear-gradient(#cfeaff 0 38%,#a9e5bf 38% 62%,#bcdcf5 62%)}.ktmeter.in{background:#a9e5bf}
+.ktup,.ktdn{position:absolute;left:0;right:0;text-align:center;font-weight:800;font-size:14px;color:var(--wood)}.ktup{top:6px}.ktdn{bottom:6px}
+.ktnest{position:absolute;left:18%;right:18%;top:50%;height:18px;margin-top:22px;border-radius:0 0 40px 40px;background:#a67c52;box-shadow:inset 0 4px 0 #8a5a36}
+.ktbird{position:absolute;left:50%;top:50%;width:64px;margin:-36px 0 0 -32px;transition:top .12s linear}.ktbird .plokki{width:64px;display:block}
+.kttip{margin:0;text-align:center;font-weight:800;font-size:19px;min-height:2.5em;color:var(--wood)}
+.ktlink{font-size:14px;color:var(--mute);text-decoration:underline;min-height:40px}
+.gmap{cursor:pointer}.gi{background:#fff;border-radius:18px;padding:12px 14px;margin:10px 0;box-shadow:0 3px 0 #c9dbea;font-weight:700;min-height:64px;display:flex;align-items:center;gap:12px}.gnote{font:800 40px/1 var(--hd);min-width:64px;text-align:center}
 </style>
 </head>
 <body>
 <main id="view"></main>
 <script src="../awake.js?v=2"></script>
-<script src="data.js?v=6"></script>
+<script src="data.js?v=7"></script>
 <script src="engine.js?v=5"></script>
 <script src="live.js?v=8"></script>
-<script src="app.js?v=9"></script>
+<script src="learn.js?v=1"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

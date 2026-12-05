@@ -20,7 +20,9 @@ let newDay=false;
 setInterval(()=>{if(document.hidden||document.body.className!=="play")return;const k=today();S.mins[k]=(S.mins[k]||0)+5;S.days[k]=S.days[k]||1;
  if(goalMet()&&!S.dstk[k]){S.dstk[k]=DAYSTK[Object.keys(S.dstk).length%DAYSTK.length];newDay=true}save()},5000);
 const totalStars=()=>Object.values(S.stars).reduce((a,b)=>a+b,0);
-const open=i=>i===0||!!LEVELS[i].free||S.stars[LEVELS[i-1].id]>0;
+/* "Gítarinn minn" lessons and the tuner are always open; the playing path opens one level at a time as before */
+const isSide=l=>l.kind==="lesson"||l.kind==="tuner";
+const open=i=>{const l=LEVELS[i];if(!l)return false;if(isSide(l)||l.free||S.stars[l.id]>0)return true;let j=i-1;while(j>=0&&isSide(LEVELS[j]))j--;return j<0||S.stars[LEVELS[j].id]>0};
 const freqOf=n=>E.OPEN[NOTE[n][0]]*Math.pow(2,NOTE[n][1]/12);
 
 /* ---------- sound ---------- */
@@ -53,6 +55,16 @@ function hear(cands,onPluck){const pd=new L.PluckDet(cands);const un=[L.on_("ons
 
 /* ---------- pictures ---------- */
 const PLOKKI=`<svg viewBox="0 0 120 130" class="plokki" aria-hidden="true"><ellipse cx="60" cy="122" rx="30" ry="5" fill="#0002"/><path d="M38 118l-8 6h14zM78 118l-6 6h16z" fill="#ff8a1f"/><ellipse cx="60" cy="78" rx="34" ry="42" fill="#1d1d2b"/><ellipse cx="60" cy="88" rx="22" ry="30" fill="#fff"/><circle cx="60" cy="38" r="26" fill="#1d1d2b"/><ellipse cx="50" cy="40" rx="13" ry="15" fill="#fff"/><ellipse cx="72" cy="40" rx="11" ry="14" fill="#fff"/><circle cx="52" cy="38" r="4.5" fill="#1d1d2b"/><circle cx="70" cy="38" r="4" fill="#1d1d2b"/><circle cx="53.5" cy="36.5" r="1.5" fill="#fff"/><circle cx="71.2" cy="36.8" r="1.3" fill="#fff"/><path d="M54 50q24 -9 38 6q-15 15 -38 7z" fill="#ff6b2c"/><path d="M54 50q7 -3 13 -3l-1 18q-7 0 -12 -2z" fill="#35507a"/><path d="M68 47q4 8 -1 18" stroke="#ffd43b" stroke-width="3.5" fill="none"/><path d="M78 48q4 7 0 14" stroke="#c2410c" stroke-width="2.5" fill="none"/><path d="M26 70q-12 14 -4 30q8 -8 10 -22z" fill="#1d1d2b" class="wing"/><path d="M94 70q12 14 4 30q-8 -8 -10 -22z" fill="#1d1d2b"/></svg>`;
+/* Plokki's clothes: surprises that turn up as the stars add up (never shown as a price: research on rewards, see the research file) */
+const FIT=[{id:"trefill",n:"trefil",at:4,svg:`<path d="M38 60q22 12 44 0l2 9q-24 13 -48 0z" fill="#e5484d"/><path d="M72 66l4 24l-10 -2l-2 -20z" fill="#c9353a"/>`},
+ {id:"hufa",n:"húfu",at:10,svg:`<path d="M36 26q24 -30 48 0z" fill="#3e7bfa"/><rect x="33" y="22" width="54" height="9" rx="4.5" fill="#fff"/><circle cx="60" cy="4" r="6" fill="#fff"/>`},
+ {id:"gleraugu",n:"sólgleraugu",at:18,svg:`<rect x="40" y="31" width="19" height="13" rx="5" fill="#1d1d2b"/><rect x="63" y="31" width="18" height="13" rx="5" fill="#1d1d2b"/><path d="M59 36h4M40 35l-6 -3M81 35l6 -3" stroke="#1d1d2b" stroke-width="3"/>`},
+ {id:"heyrnartol",n:"heyrnartól",at:27,svg:`<path d="M34 40q0 -32 26 -32q26 0 26 32" stroke="#ff6b2c" stroke-width="5" fill="none"/><rect x="28" y="32" width="11" height="20" rx="5" fill="#ff6b2c"/><rect x="81" y="32" width="11" height="20" rx="5" fill="#ff6b2c"/>`},
+ {id:"vikingur",n:"víkingahjálm",at:38,svg:`<path d="M36 28q24 -28 48 0z" fill="#9aa7b8"/><rect x="34" y="24" width="52" height="7" rx="3" fill="#5d6b82"/><path d="M38 24q-14 -6 -10 -22q4 10 14 14zM82 24q14 -6 10 -22q-4 10 -14 14z" fill="#fff8e1" stroke="#c9b68c" stroke-width="1.5"/>`},
+ {id:"korona",n:"kórónu",at:50,svg:`<path d="M40 24l-2 -20l11 10l11 -14l11 14l11 -10l-2 20z" fill="#ffd43b" stroke="#e0a800" stroke-width="2"/><circle cx="60" cy="16" r="3" fill="#e5484d"/>`}];
+S.fits=S.fits||[];
+const PL=()=>{const f=FIT.find(x=>x.id===S.fit);return f?PLOKKI.replace("</svg>",f.svg+"</svg>"):PLOKKI};
+const newFit=()=>{const t=totalStars(),f=FIT.find(x=>t>=x.at&&!S.fits.includes(x.id));if(!f)return null;S.fits.push(f.id);S.fit=f.id;return f};
 const X0=46,FW=72,Y0=24,DY=30,fx=f=>f===0?X0-18:X0+FW*(f-0.5),sy=i=>Y0+DY*i;
 /* neck: thick string (6) on top, as the child sees it looking down. opt: {lit:[stringIdx], dot:[si,fret], num:true} */
 function neckSVG(o){o=o||{};const lit=o.lit||[];let s=`<svg viewBox="0 0 350 198" class="neck"><rect x="${X0}" y="10" width="${FW*4+8}" height="178" rx="8" fill="#8a5a36"/><rect x="${X0-5}" y="8" width="7" height="182" rx="3" fill="#f6ead8"/>`;
@@ -65,37 +77,41 @@ function neckSVG(o){o=o||{};const lit=o.lit||[];let s=`<svg viewBox="0 0 350 198
 function wiggle(el,si){const ln=el.querySelector(`[data-str="${si}"]`);if(!ln)return;ln.classList.remove("wig");void ln.getBoundingClientRect();ln.classList.add("wig")}
 function confetti(){const c=document.createElement("div");c.className="confetti";const cols=STR.map(s=>s.col);for(let i=0;i<36;i++){const p=document.createElement("i");p.style.cssText=`left:${Math.random()*100}%;background:${cols[i%6]};animation-delay:${Math.random()*0.5}s;animation-duration:${1.6+Math.random()*1.2}s;transform:rotate(${Math.random()*360}deg)`;c.appendChild(p)}document.body.appendChild(c);setTimeout(()=>c.remove(),3200)}
 
+const LRN=window.GKLearn({E,L,STR,esc,neckSVG,wiggle,confetti,ding,oops,pluckS,deaf,startMic,hear,PL,today,save,get S(){return S}});
+
 /* ---------- map ---------- */
 const view=$("#view");let stopLevel=null;
-function home(){stopLevel&&stopLevel();stopLevel=null;document.body.className="map";const sk=streak(),cur=LEVELS.findIndex((l,i)=>open(i)&&!S.stars[l.id]);
+function home(){stopLevel&&stopLevel();stopLevel=null;document.body.className="map";const sk=streak(),cur=LEVELS.findIndex((l,i)=>!l.hide&&open(i)&&!S.stars[l.id]);
  view.innerHTML=`<header class="top"><span class="pill">⭐ ${totalStars()}</span>${(()=>{const ws=weekStreak();return ws?`<span class="pill">🔥 ${ws} ${ws===1?"vika":"vikur"}</span>`:sk?`<span class="pill">🔥 ${sk} ${sk===1?"dagur":"dagar"}</span>`:""})()}<button class="pill btn" id="bk">📒 ${S.stickers.length}</button></header>
- <div class="hero">${PLOKKI}<div class="bubble">${goalMet()?"Markmiði dagsins náð! 🎯":totalStars()?"Hæ aftur! Spilum!":"Hæ! Ég heiti Plokki. Spilum á gítar!"}</div></div>
+ <div class="hero">${PL()}<div class="bubble">${goalMet()?"Markmiði dagsins náð! 🎯":totalStars()?"Hæ aftur! Spilum!":"Hæ! Ég heiti Plokki. Spilum á gítar!"}</div></div>
  <div class="goal"><div class="gl"><b>🎯 ${goalMet()?"Búið í dag!":`${minsToday()} af ${goalMin()} mín í dag`}</b>${S.dstk[today()]?`<span class="gs">${S.dstk[today()]}</span>`:""}</div><div class="gbar"><i style="width:${Math.min(100,Math.round(100*(S.mins[today()]||0)/(goalMin()*60)))}%"></i></div>
  <div class="wk">${(()=>{const d=monday(new Date()),t=today();return["M","Þ","M","F","F","L","S"].map(l=>{const k=dstr(d);d.setDate(d.getDate()+1);return`<span class="${S.days[k]?"on":""} ${k===t?"td":""}">${S.days[k]?(S.dstk[k]||"✓"):l}</span>`}).join("")})()}</div><p class="small">3 dagar í viku halda eldinum logandi 🔥</p></div>
- <div class="path">${LEVELS.map((l,i)=>{const o=open(i),st=S.stars[l.id]||0;return `${l.g?`<h2>${esc(l.g)}</h2>`:""}<button class="node ${o?"":"lock"} ${i===cur?"cur":""} ${st?"done":""}" data-i="${i}" style="--x:${[0,34,0,-34][i%4]}px" ${o?"":"disabled"} aria-label="${esc(l.t)}"><span class="ic">${o?l.ic:"🔒"}</span><span class="nm">${esc(l.t)}</span><span class="stars">${[1,2,3].map(k=>`<i class="${st>=k?"on":""}">★</i>`).join("")}</span></button>`}).join("")}</div>
+ <div class="row2 side"><button class="ghost sidebtn ${S.tuneDay===today()?"":"hot"}" id="tn"><span>🎚️</span>${S.tuneDay===today()?"Stilltur í dag ✓":"Stilla gítarinn fyrst"}</button><button class="ghost sidebtn" id="gk"><span>🗺️</span>Gítarkortið</button></div>
+ <div class="path">${LEVELS.map((l,i)=>{if(l.hide)return"";const o=open(i),st=S.stars[l.id]||0;return `${l.g?`<h2>${esc(l.g)}</h2>`:""}<button class="node ${o?"":"lock"} ${i===cur?"cur":""} ${st?"done":""}" data-i="${i}" style="--x:${[0,34,0,-34][i%4]}px" ${o?"":"disabled"} aria-label="${esc(l.t)}"><span class="ic">${o?l.ic:"🔒"}</span><span class="nm">${esc(l.t)}</span><span class="stars">${[1,2,3].map(k=>`<i class="${st>=k?"on":""}">★</i>`).join("")}</span></button>`}).join("")}</div>
  <p class="foot"><a href="#foreldrar">Fyrir foreldra</a></p>`;
- view.querySelectorAll(".node").forEach(b=>b.onclick=()=>{location.hash="bord-"+LEVELS[+b.dataset.i].id});$("#bk").onclick=()=>{location.hash="limmidar"};
+ view.querySelectorAll(".node").forEach(b=>b.onclick=()=>{location.hash="bord-"+LEVELS[+b.dataset.i].id});$("#bk").onclick=()=>{location.hash="limmidar"};$("#tn").onclick=()=>{location.hash="bord-stilla"};$("#gk").onclick=()=>{location.hash="kort"};
  const c=view.querySelector(".node.cur");if(c)setTimeout(()=>c.scrollIntoView({block:"center",behavior:"smooth"}),150)}
 function stickers(){document.body.className="map";view.innerHTML=`<header class="top"><button class="pill btn" id="bk">← Kort</button><span class="pill">📒 ${S.stickers.length} / ${LEVELS.length}</span></header><h1 class="ttl">Límmiðabókin mín</h1><div class="book">${LEVELS.map(l=>{const has=S.stickers.includes(l.id);return `<div class="stk ${has?"":"no"}"><span>${has?l.st[0]:"❔"}</span><small>${has?esc(l.st[1]):""}</small></div>`}).join("")}</div>
- <h2 class="ttl" style="margin-top:18px">Dagsmiðar</h2><p class="small" style="text-align:center">Einn fyrir hvern dag sem markmiðinu er náð.</p><div class="book">${Object.entries(S.dstk).sort().map(([d,e])=>`<div class="stk"><span>${e}</span><small>${esc(d.slice(8)+"."+d.slice(5,7)+".")}</small></div>`).join("")||`<div class="stk no"><span>🎯</span><small>enginn enn</small></div>`}</div>`;$("#bk").onclick=()=>{location.hash=""}}
+ ${S.fits.length?`<h2 class="ttl" style="margin-top:18px">Fötin hans Plokka</h2><div class="book">${[{id:"",n:"ekkert"},...FIT.filter(f=>S.fits.includes(f.id))].map(f=>`<button class="stk fit ${(S.fit||"")===f.id?"on":""}" data-f="${f.id}">${f.id?PLOKKI.replace("</svg>",f.svg+"</svg>"):PLOKKI}</button>`).join("")}</div>`:""}
+ <h2 class="ttl" style="margin-top:18px">Dagsmiðar</h2><p class="small" style="text-align:center">Einn fyrir hvern dag sem markmiðinu er náð.</p><div class="book">${Object.entries(S.dstk).sort().map(([d,e])=>`<div class="stk"><span>${e}</span><small>${esc(d.slice(8)+"."+d.slice(5,7)+".")}</small></div>`).join("")||`<div class="stk no"><span>🎯</span><small>enginn enn</small></div>`}</div>`;$("#bk").onclick=()=>{location.hash=""};view.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{S.fit=b.dataset.f;save();stickers()})}
 
 /* ---------- playing a level ---------- */
 function play(i){const lv=LEVELS[i];if(!lv||!open(i)){location.hash="";return}stopLevel&&stopLevel();document.body.className="play";let un=null,alive=true,timers=[],raf=0;
  const after=(f,ms)=>timers.push(setTimeout(()=>{if(alive)f()},ms));
  stopLevel=()=>{alive=false;un&&un();un=null;timers.forEach(clearTimeout);cancelAnimationFrame(raf)};
  view.innerHTML=`<header class="top"><button class="pill btn" id="x" aria-label="Til baka">✕</button><div class="bar"><i id="pg"></i></div><span class="pill" id="cnt"></span><button class="pill btn" id="re" aria-label="Byrja aftur">↻</button></header>
- <div class="hero small">${PLOKKI}<div class="bubble" id="say"></div></div><div id="stage"></div><div id="ribbon"></div><div class="cta"><button class="big" id="go"></button><button class="ghost" id="alt" hidden></button></div>`;
+ <div class="hero small">${PL()}<div class="bubble" id="say"></div></div><div id="stage"></div><div id="ribbon"></div><div class="cta"><button class="big" id="go"></button><button class="ghost" id="alt" hidden></button></div>`;
  $("#x").onclick=()=>{location.hash=""};$("#re").onclick=()=>play(i);
  const say=(t,si)=>{$("#say").innerHTML=(si!=null?`<span class="chip" style="--c:${STR[si].col}">${STR[si].n}</span>`:"")+esc(t)},stage=$("#stage"),go=$("#go"),alt=$("#alt"),prog=(a,b)=>{$("#pg").style.width=Math.round(100*a/b)+"%";$("#cnt").textContent=a+"/"+b};
  const btn=(t,f,cls)=>{go.textContent=t;go.onclick=f;go.className="big "+(cls||"");go.hidden=!t},altBtn=(t,f)=>{alt.textContent=t||"";alt.onclick=f||null;alt.hidden=!t};
  const good=()=>{ding();const p=view.querySelector(".plokki");p&&(p.classList.remove("hop"),void p.getBoundingClientRect(),p.classList.add("hop"))};
- function finish(stars,note,rp){stopLevel();stopLevel=null;const first=!S.stars[lv.id];S.stars[lv.id]=Math.max(S.stars[lv.id]||0,stars);const newSt=!S.stickers.includes(lv.id);if(newSt)S.stickers.push(lv.id);S.days[today()]=(S.days[today()]||0)+1;save();fanfare();confetti();
-  const nx=LEVELS[i+1],enough=goalMet(),dayNew=newDay&&S.dstk[today()];newDay=false;
+ function finish(stars,note,rp){stopLevel();stopLevel=null;const first=!S.stars[lv.id];S.stars[lv.id]=Math.max(S.stars[lv.id]||0,stars);const newSt=!S.stickers.includes(lv.id);if(newSt)S.stickers.push(lv.id);S.days[today()]=(S.days[today()]||0)+1;const fit=newFit();save();fanfare();confetti();
+  const nx=LEVELS[i+1]&&!LEVELS[i+1].hide&&!lv.hide?LEVELS[i+1]:null,enough=goalMet(),dayNew=newDay&&S.dstk[today()];newDay=false;
   view.innerHTML=`<div class="win"><div class="winstars">${[1,2,3].map(k=>`<i class="${stars>=k?"on":""}" style="animation-delay:${k*0.25}s">★</i>`).join("")}</div><h1>${stars===3?"Frábært!":stars===2?"Vel gert!":"Flott!"}</h1>${newSt?`<div class="newst"><span>${lv.st[0]}</span><small>Nýr límmiði: ${esc(lv.st[1])}</small></div>`:""}
-  ${dayNew?`<div class="newst"><span>${dayNew}</span><small>Dagsmiði! Markmiði dagsins náð 🎯</small></div>`:""}${PLOKKI}<p class="winmsg">${enough?"Markmiði dagsins náð! 🌙 Þú mátt spila meira eða halda áfram á morgun.":note||""}</p>${rp||""}
+  ${fit?`<div class="newst"><span>🎁</span><small>Óvænt! Plokki fékk ${esc(fit.n)}</small></div>`:""}${dayNew?`<div class="newst"><span>${dayNew}</span><small>Dagsmiði! Markmiði dagsins náð 🎯</small></div>`:""}${PL()}<p class="winmsg">${enough?"Markmiði dagsins náð! 🌙 Þú mátt spila meira eða halda áfram á morgun.":note||""}</p>${rp||""}
   <div class="cta">${enough||!nx?`<button class="big" id="hm">Kort</button><button class="ghost" id="ag">↻ Aftur</button>${nx?`<button class="ghost" id="nx">Spila meira →</button>`:""}`
    :stars<3?`<button class="big" id="ag">↻ Aftur: náðu ★★★</button><button class="ghost" id="nx">Áfram →</button>`:`<button class="big" id="nx">Áfram →</button><button class="ghost" id="ag">↻ Aftur</button>`}
-   <div class="row2">${i>0?`<button class="ghost" id="pv">← Fyrra borð</button>`:""}${enough||!nx?"":`<button class="ghost" id="hm">Kort</button>`}</div></div></div>`;
+   <div class="row2">${i>0&&!lv.hide?`<button class="ghost" id="pv">← Fyrra borð</button>`:""}${enough||!nx?"":`<button class="ghost" id="hm">Kort</button>`}</div></div></div>`;
   const q=id=>view.querySelector("#"+id);q("nx")&&(q("nx").onclick=()=>{location.hash="bord-"+nx.id});q("hm")&&(q("hm").onclick=()=>{location.hash=""});q("ag").onclick=()=>{scrollTo(0,0);play(i)};q("pv")&&(q("pv").onclick=()=>{location.hash="bord-"+LEVELS[i-1].id})}
  /* the honest part: what the mic actually heard, in few words, with pictures */
  const PARENT=`<details class="foreldri"><summary>Fyrir foreldra: hvað heyrir appið?</summary><p>Hljóðneminn heyrir hvaða nóta kom og hvenær. Hann sér ekki fingurna og heyrir ekki hvort strengurinn suðaði. Ef barnið spilaði rétt en ekkert gerðist var nótan of lág: færið símann nær gítarnum.</p></details>`;
@@ -217,7 +233,8 @@ function play(i){const lv=LEVELS[i];if(!lv||!open(i)){location.hash="";return}st
   const intro=()=>{k=0;stage.innerHTML=neckSVG();$("#ribbon").innerHTML="";ribbon();say(isSong?lv.t:lv.say);prog(0,N);btn("Byrja",begin);altBtn(isSong?"👂 Hlusta fyrst":"",isSong?demo:null)};
   intro()}
 
- if(lv.kind==="any")anyGame();else if(lv.kind==="strings")stringGame();else if(lv.kind==="beat")beatGame();else if(lv.kind==="notes")noteGame(T(lv.seq),false);else if(lv.kind==="jam")jamGame();else laneGame(TUNES[lv.tune])}
+ const P={stage,say,btn,altBtn,prog,good,after,finish,alive:()=>alive,setUn:f=>{un&&un();un=f||null}};
+ if(lv.kind==="lesson")LRN.lesson(lv,P);else if(lv.kind==="tuner")LRN.tuner(P);else if(lv.kind==="any")anyGame();else if(lv.kind==="strings")stringGame();else if(lv.kind==="beat")beatGame();else if(lv.kind==="notes")noteGame(T(lv.seq),false);else if(lv.kind==="jam")jamGame();else laneGame(TUNES[lv.tune])}
 
 /* ---------- tuner (for the parent) ---------- */
 function tunerWidget(el,o){o=o||{};const NAMES=["E","A","D","G","H","E"],NUM=[6,5,4,3,2,1],FULL=["djúpa E","A","D","G","H","háa E"],OPEN=E.OPEN;
@@ -267,6 +284,7 @@ function parents(){stopLevel&&stopLevel();document.body.className="map";view.inn
  <div class="card"><h2>Stilla gítarinn</h2><p>Leikirnir hlusta á tóninn, svo gítarinn þarf að vera rétt stilltur. Stilltu hann áður en barnið byrjar.</p><div id="tw"></div></div>
  <div class="card"><h2>Markmið dagsins</h2><p>Mínútur sem barnið spilar á dag. Þegar markmiðinu er náð fær það dagsmiða. Eldurinn 🔥 telur vikur þar sem spilað var 3 daga eða fleiri, svo einn frídagur slekkur ekki á honum.</p><div class="row3">${[5,10,15].map(m=>`<button class="ghost ${goalMin()===m?"on":""}" data-g="${m}">${m} mín</button>`).join("")}</div></div>
  <div class="card"><h2>Tímastilling</h2><p>Síminn hljómar og heyrir aðeins seint. Þetta mælir seinkunina svo taktleikirnir dæmi rétt. Plokkaðu streng 1 á hverju klikki: 4 klikk til að telja inn, svo 8 til að spila með.</p><p class="small" id="lt">${S.lat!=null?`Mælt: ${Math.round(S.lat*1000)} ms`:"Ekki mælt enn (notar 30 ms)."}</p><button class="ghost" id="cal">Mæla seinkun</button></div>
+ <div class="card"><h2>Svona lærir sex ára barn</h2><ul><li><b>Þumallinn, ekki nögl.</b> Börn á þessum aldri plokka með þumlinum; fingurnir hvíla fyrir neðan streng 1. Gítarnögl kemur seinna.</li><li><b>Sittu hjá barninu</b> fyrstu vikurnar og lestu fyrirmælin upphátt. Það skiptir mestu.</li><li><b>10 til 15 mínútur flesta daga</b> er betra en ein löng æfing.</li><li><b>Gítarinn:</b> 1/4 stærð með nælonstrengjum hentar flestum sex ára börnum.</li><li><b>Límmiðar hjálpa:</b> litlir límmiðar á hlið hálsins við bönd 1, 2 og 3 hjálpa barninu að finna staðinn.</li><li>Barnið getur stillt gítarinn sjálft með Plokka („Stilla gítarinn“ efst á kortinu). Hjálpaðu því að snúa skrúfunum fyrstu skiptin: lítið í einu.</li></ul></div>
  <div class="card"><h2>Góð ráð</h2><ul><li>Fimm mínútur á dag er nóg. Appið stingur upp á hléi eftir þrjú borð.</li><li>Sittu hjá barninu fyrstu skiptin og lestu fyrirmælin upphátt.</li><li>Síminn á að liggja nálægt gítarnum, um hálfan metra frá.</li><li>Tölurnar á myndinni: strengur 6 er þykkastur, strengur 1 þynnstur. Talan í punktinum er bæði band og fingur.</li><li>Ef hljóðneminn virkar ekki birtist hnappurinn „Búið“ og barnið ýtir sjálft þegar það hefur spilað.</li></ul></div>
  <div class="card"><h2>Byrja upp á nýtt</h2><p>Eyðir stjörnum og límmiðum á þessu tæki.</p><button class="ghost" id="rs">Eyða öllu</button></div>`;
  $("#bk").onclick=()=>{location.hash=""};const st=tunerWidget($("#tw"));stopLevel=st;
@@ -279,9 +297,9 @@ function parents(){stopLevel&&stopLevel();document.body.className="map";view.inn
   const so=offs.sort((a,b)=>a-b),n=so.length,m=so[n>>1],iqr=n?so[Math.floor(n*0.75)]-so[Math.floor(n*0.25)]:9;
   if(n>=5&&iqr<=0.08&&m>-0.05&&m<0.4){S.lat=Math.max(0,m);save();lt.textContent=`Mælt: ${Math.round(S.lat*1000)} ms ✓ Taktleikirnir nota þetta núna.`}
   else lt.textContent=n<5?`Heyrði bara ${n} af 8. Færðu símann nær og reyndu aftur.`:"Plokkin dreifðust of mikið til að mæla. Reyndu aftur, rólega á hverju klikki."};
- $("#rs").onclick=()=>{const b=$("#rs");if(b.dataset.sure){S={v:1,stars:{},stickers:[],days:{},mins:{},dstk:{}};save();location.hash=""}else{b.dataset.sure=1;b.textContent="Ertu viss? Ýttu aftur"}}}
+ $("#rs").onclick=()=>{const b=$("#rs");if(b.dataset.sure){S={v:1,stars:{},stickers:[],days:{},mins:{},dstk:{},fits:[]};save();location.hash=""}else{b.dataset.sure=1;b.textContent="Ertu viss? Ýttu aftur"}}}
 
-function route(){const h=decodeURIComponent(location.hash.slice(1));scrollTo(0,0);if(h.startsWith("bord-"))play(LEVELS.findIndex(l=>l.id===h.slice(5)));else if(h==="limmidar")stickers();else if(h==="foreldrar")parents();else home()}
+function route(){const h=decodeURIComponent(location.hash.slice(1));scrollTo(0,0);if(h.startsWith("bord-"))play(LEVELS.findIndex(l=>l.id===h.slice(5)));else if(h==="limmidar")stickers();else if(h==="foreldrar")parents();else if(h==="kort"){stopLevel&&stopLevel();document.body.className="map";stopLevel=LRN.mapPage(view,()=>{location.hash=""})}else home()}
 addEventListener("hashchange",route);route();
 window.GKT={get S(){return S},L,E,hear};
 })();
