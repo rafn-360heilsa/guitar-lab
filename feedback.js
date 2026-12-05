@@ -31,16 +31,16 @@ function analyse(r,bpm){
 function chart(r){const ex=new Set(r.xs||[]),items=(r.slots||[]).filter(s=>s.sym!=="-"||ex.has(s.t));if(!items.length)return"";
  const n=items.length,step=Math.max(7,Math.min(22,300/n)),W=Math.round(Math.max(300,n*step+30)),H=150,mid=75,R=Math.max(0.06,Math.min(r.dt*0.5,0.15)),sc=52/R,tol=r.tol;
  let g=`<rect x="24" y="${mid-tol*sc}" width="${W-24}" height="${2*tol*sc}" style="fill:var(--ok);opacity:.14"/><line x1="24" x2="${W}" y1="${mid}" y2="${mid}" style="stroke:var(--ok);stroke-width:1;opacity:.6"/>`;
- g+=`<text x="2" y="${mid-44}" style="fill:var(--mute);font:11px Barlow,sans-serif">early</text><text x="2" y="${mid+52}" style="fill:var(--mute);font:11px Barlow,sans-serif">late</text>`;
+ g+=`<text x="2" y="${mid-44}" style="fill:var(--mute);font:600 11px system-ui,sans-serif">early</text><text x="2" y="${mid+52}" style="fill:var(--mute);font:600 11px system-ui,sans-serif">late</text>`;
  let lastBar=-1;
  items.forEach((s,i)=>{const x=30+i*step;
-  if(s.bar!==lastBar){lastBar=s.bar;g+=`<line x1="${x-step/2}" x2="${x-step/2}" y1="10" y2="${H-6}" style="stroke:var(--line);stroke-width:1"/>`;if(s.bar%4===0)g+=`<text x="${x-step/2+2}" y="9" style="fill:var(--mute);font:10px Barlow,sans-serif">bar ${s.bar+1}</text>`}
+  if(s.bar!==lastBar){lastBar=s.bar;g+=`<line x1="${x-step/2}" x2="${x-step/2}" y1="10" y2="${H-6}" style="stroke:var(--line);stroke-width:1"/>`;if(s.bar%4===0)g+=`<text x="${x-step/2+2}" y="9" style="fill:var(--mute);font:600 10px system-ui,sans-serif">bar ${s.bar+1}</text>`}
   if(s.sym==="-"){g+=`<circle cx="${x}" cy="18" r="4.5" style="fill:none;stroke:var(--bad);stroke-width:2"/>`;return}
   if(!r.hits.has(s.t)){g+=`<path d="M${x-4} ${H-18}l8 8M${x+4} ${H-18}l-8 8" style="stroke:var(--bad);stroke-width:2.2;stroke-linecap:round"/>`;return}
   const d=r.hits.get(s.t)-r.med,y=mid+Math.max(-R,Math.min(R,d))*sc;
-  g+=`<circle cx="${x}" cy="${y.toFixed(1)}" r="4" style="fill:${Math.abs(d)<=tol?"var(--ok)":"var(--amb)"}"/>`});
+  g+=`<circle cx="${x}" cy="${y.toFixed(1)}" r="4.5" style="fill:${Math.abs(d)<=tol?"var(--ok)":d<0?"var(--early)":"var(--late)"}"/>`});
  return`<div class="tl" role="img" aria-label="Timing of every strum in the take"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg></div>
- <p class="small mute legend"><span style="color:var(--ok)">●</span> on your pulse (±${ms(tol)} ms) · <span style="color:var(--amb)">●</span> off by more · <span style="color:var(--bad)">✕</span> missed · <span style="color:var(--bad)">○</span> hit an air swing. One dot per strum, left to right${W>340?"; swipe the chart sideways to see the whole take":""}.</p>`}
+ <p class="small mute legend"><span style="color:var(--ok)">●</span> on your pulse (±${ms(tol)} ms) · <span style="color:var(--early)">●</span> early · <span style="color:var(--late)">●</span> late · <span style="color:var(--bad)">✕</span> missed · <span style="color:var(--bad)">○</span> hit an air swing. One dot per strum, left to right${W>340?"; swipe the chart sideways to see the whole take":""}.</p>`}
 
 function cellTable(A,pat){if(A.C>8||!A.C)return"";
  const col=A.cells.map(c=>{if(!c.exp&&c.air){return`<div class="bc gap"><b>${lab(A.C,c.c)}</b><span>air</span><span class="${c.xhit?"bad":"ok"}">${c.xhit?c.xhit+" hit":"clear"}</span></div>`}
@@ -69,14 +69,20 @@ const LIMITS=`<details class="lim"><summary>What the mic can't tell</summary><ul
 <li>Very soft strums in a noisy room. If you're sure you played one I marked missed, it was too quiet for the mic: move the phone closer.</li>
 <li>Exact "ahead or behind the click". Phone delay shifts that by a few tens of ms, so I grade how even you are against your own pulse instead.</li></ul></details>`;
 
-/* full report HTML for one take */
-function report(r,o){o=o||{};if(r.self)return`<p class="small mute" style="text-align:center">No mic here, so this is your own rating. Nothing was measured.</p>`;
+/* The take report in two layers. stats(): three numbers with the change from the last take, always visible.
+   body(): the timing chart and the pass rules visible, then "Full report" (what I measured in words, per beat,
+   the average offset, what the mic can't tell) one tap away. Nothing is dropped; it is only ordered. */
+function delta(v,p){if(p==null)return"";const d=v-p;return`<em class="${d>0?"ok":d<0?"bad":"mute"}">${d>0?"▲ +"+d:d<0?"▼ "+d:"same"} vs last</em>`}
+function stats(r,o){o=o||{};if(r.self||!r.heard||!r.slots)return"";const A=analyse(r,o.bpm),p=o.prev||{};
+ const tempo=A.a&&A.b&&Math.abs(A.b-A.a)>=3?`${A.a}→${A.b}`:A.all?String(A.all):String(o.bpm);
+ return`<div class="stats"><div class="stat"><b>${A.got}/${A.exp}</b><span>strums heard</span>${delta(r.hit,p.hit)}</div><div class="stat"><b>${r.cons}%</b><span>on your pulse</span>${delta(r.cons,p.cons)}</div><div class="stat"><b>${esc(tempo)}</b><span>BPM played (click ${o.bpm})</span></div></div>`}
+function body(r,o){o=o||{};if(r.self)return`<p class="small mute" style="text-align:center">No mic here, so this is your own rating. Nothing was measured.</p>`;
  if(!r.heard||!r.slots)return LIMITS;
- const A=analyse(r,o.bpm);let cmp="";const p=o.prev;
- if(p&&p.cons!=null){const d1=r.cons-p.cons,d2=r.hit-p.hit;cmp=`<p class="small" style="text-align:center;margin-top:6px">Last take: ${p.cons}% on pulse, ${p.hit}% heard. This take: <b>${r.cons}%</b> (${d1>=0?"+":""}${d1}), <b>${r.hit}%</b> (${d2>=0?"+":""}${d2}).</p>`}
+ const A=analyse(r,o.bpm);
  const off=Math.abs(A.offset)>=15?`<p class="small mute">On average your strums sat ${Math.abs(A.offset)} ms ${A.offset<0?"ahead of":"behind"} the click. I don't grade that number, because phone delay can shift it.</p>`:"";
- return`<div class="rep">${cmp}<h3 style="margin-top:12px">What I measured</h3><ul class="said">${words(A,o.bpm).map(t=>`<li>${esc(t)}</li>`).join("")}</ul>
- ${chart(r)}${cellTable(A)}${off}<h3 style="margin-top:12px">How it was graded</h3>${rules(r,A,o.consMin||75)}${LIMITS}</div>`}
-
-window.GLF={report,analyse,LIMITS};
+ return`<div class="rep"><h3 style="margin-top:6px">Every strum</h3>${chart(r)}<h3 style="margin-top:10px">How it was graded</h3>${rules(r,A,o.consMin||75)}
+ <details class="more"><summary>Full report</summary><h3 style="margin-top:4px">What I measured</h3><ul class="said">${words(A,o.bpm).map(t=>`<li>${esc(t)}</li>`).join("")}</ul>${cellTable(A)}${off}${LIMITS}</details></div>`}
+/* full report HTML for one take (used where there is no room for the two layers) */
+function report(r,o){o=o||{};if(r.self)return body(r,o);if(!r.heard||!r.slots)return LIMITS;return stats(r,o)+body(r,o)}
+window.GLF={report,stats,body,analyse,LIMITS};
 })();

@@ -214,7 +214,7 @@ function transCard(a,b,o){o=o||{};const tr=trick(a,b),lines=transLines(trans(a,b
  <div class="tpic">${transSVG(a,b,200)}<div class="small" style="text-align:center;margin-top:-4px">${esc(b)}</div></div>
  <ul class="tl">${lines.map(l=>`<li class="k-${l.k}">${esc(l.t)}</li>`).join("")}</ul>
  ${tr?`<div class="tip" style="margin:8px 0 0"><b>Teacher's trick</b><p class="small" style="font-size:16px">${esc(tr.t)}</p>${tr.alt&&GL.CH[tr.alt]?`<div class="row" style="justify-content:center;margin-top:6px">${A.chordSVG(tr.alt,84)}${transSVG(tr.alt,b===tr.alt?a:b,140)}</div>`:""}</div>`:""}
- ${o.drill?`<div class="row" style="margin-top:8px"><button data-drill="${esc(a)}|${esc(b)}">⏱ One-minute drill</button></div>`:""}</div>`}
+ ${o.drill?`<div class="row" style="margin-top:8px"><button data-drill="${esc(a)}|${esc(b)}">One-minute drill</button></div>`:""}</div>`}
 
 /* the song page: why it works, part by part, and every change in it */
 function songCards(s,tl){const w=WHY[s.id]||{},key=w.key||s.chords[0];const seen=new Set(),parts=[];tl.secs.forEach(x=>{if(seen.has(x.sec))return;seen.add(x.sec);const ch=[];tl.bars.slice(x.start,x.end).forEach(b=>b.chords.forEach(c=>ch.push(c)));parts.push({n:x.sec,...partWhy(s,x.sec,ch)})});
@@ -315,7 +315,7 @@ function jamView(el){const S=S_();let cur=JAM.find(j=>j.id===S.jamP)||JAM[0],bpm
   <div class="nn" style="margin-top:12px"><div class="cur"><div class="cname" data-now>${esc(cur.bars[0][0])}</div><div data-nd>${lane?A.chordSVG(cur.bars[0][0],84):""}</div></div><div class="nx"><div class="small mute">Next</div><div class="small" data-xn></div></div></div>
   <div class="jbars">${cur.bars.map((b,i)=>`<span data-b="${i}">${esc(b.join(" "))}</span>`).join("")}</div>
   <div class="ctl"><span class="row"><button data-bp="-5" aria-label="Slower">−</button><b data-bpm>${bpm}</b><button data-bp="5" aria-label="Faster">+</button><span class="small mute">BPM</span></span>
-   <button data-band>${band==="band"?"🥁 Band":"🥁 Band + 🎸 guitar"}</button></div>
+   <button data-band>${band==="band"?"Band":"Band + guitar"}</button></div>
   <div class="ctl"><button data-feel>${{whole:"Strum: one per bar",downs:"Strum: four downs",folk:"Strum: folk"}[feel]}</button><button data-lane>${lane?"Chord shapes: on":"Chord shapes: off"}</button></div>
   <h3 style="margin-top:14px">Notes that fit</h3>${neck()}
   <p class="small mute" style="margin-top:8px">${esc(cur.key&&WHY.time&&cur.id==="time"?WHY.time.t:"Numbers: "+prog(cur.bars.map(b=>b[0]),cur.key)+" in "+bare(cur.key)+".")}</p>`;
@@ -338,7 +338,7 @@ function jamView(el){const S=S_();let cur=JAM.find(j=>j.id===S.jamP)||JAM[0],bpm
 
 /* the cards for Today */
 function todayCard(){const S=S_(),due=memDue(S,day(),GL.SONGS);if(!due.length)return"";
- return`<div class="card" style="margin-top:12px"><h3>From memory</h3><p class="small mute" style="margin:2px 0 0">Play these with the screen off. It's how a song stays yours.</p><div class="smap">${due.map(s=>`<div class="pr2"><span><b>${esc(s.t)}</b><br><span class="small">${esc(memStatus(S,s.id,day()).label)}</span></span><span></span><button data-mem="${s.id}" aria-label="Play ${esc(s.t)} from memory">▶</button></div>`).join("")}</div></div>`}
+ return`<h2 class="sect">From memory</h2>${due.map(s=>`<div class="mini"><span class="bd" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 3 3V4zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-3 3V4z"/></svg></span><span><b>${esc(s.t)}</b><span class="s">${esc(memStatus(S,s.id,day()).label)} · screen off</span></span><button data-mem="${s.id}" aria-label="Play ${esc(s.t)} from memory">Play</button></div>`).join("")}`}
 function wireToday(el,back){el.querySelectorAll("[data-mem]").forEach(b=>b.onclick=()=>{const s=GL.SONGS.find(x=>x.id===b.dataset.mem);A.solo(v=>blind(v,s,back))})}
 
 root.GLM=Object.assign({},pure,{init:a=>{A=a},transSVG,transCard,songCards,wireSongCards,memStep,onMemRun,blind,jamView,todayCard,wireToday,

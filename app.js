@@ -1,7 +1,30 @@
 {
 const {CH,TIP,PAT,RUNGS,SONGS,LEVELS}=window.GL;const E=window.GLE;
 const $=s=>document.querySelector(s),view=$("#view"),ctaBox=$("#cta"),ctaIn=$("#cta .in");
+try{new ResizeObserver(()=>document.body.style.setProperty("--ctah",(ctaBox.classList.contains("show")?ctaBox.offsetHeight:0)+"px")).observe(ctaBox)}catch(e){}
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+/* one line-icon set (24px grid); IC("play") returns inline SVG */
+const ICP={play:'<path class="f" d="M7 4.5v15l12.5-7.5z"/>',stop:'<rect class="f" x="6" y="6" width="12" height="12" rx="2"/>',loop:'<path d="M4 12a7 7 0 0 1 12-4.9L19 10M19 5v5h-5M20 12a7 7 0 0 1-12 4.9L5 14m0 5v-5h5"/>',
+ear:'<path d="M7 9a5 5 0 0 1 10 0c0 3-3 4-3 7a3 3 0 0 1-5.5 1.5"/><path d="M10 9.5a2 2 0 0 1 4 0c0 1.2-1 1.6-1.6 2.4"/>',mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
+metro:'<path d="M9 3h6l3.5 18h-13z"/><path d="M12 15l5-8"/>',back:'<path d="M15 5l-7 7 7 7"/>',fwd:'<path d="M9 5l7 7-7 7"/>',close:'<path d="M6 6l12 12M18 6L6 18"/>',check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+star:'<path class="f" d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/>',lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+brain:'<path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 3 3V4zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-3 3V4z"/>',
+timer:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/>',chat:'<path d="M4 5h16v11H9l-5 4z"/>',map:'<path d="M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2z"/><path d="M9 4v14M15 6v14"/>',
+note:'<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',jam:'<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/>',
+eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',drum:'<ellipse cx="12" cy="8" rx="8" ry="3"/><path d="M4 8v8c0 1.7 3.6 3 8 3s8-1.3 8-3V8M8 3l3 5M16 3l-3 5"/>',
+flame:'<path class="f" d="M12 2.5c1 3.5 5.5 5.5 5.5 10.5a5.5 5.5 0 0 1-11 0c0-2.5 1.3-4 2.5-5 .2 1.6 1 2.6 2 3-1-3 0-6 1-8.5z"/>',plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',
+info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',chev:'<path d="M9 6l6 6-6 6"/>'};
+const IC=(n,c)=>`<svg class="ico${c?" "+c:""}" viewBox="0 0 24 24" aria-hidden="true">${(ICP[n]||"").replace(/class="f"/g,'class="f" style="fill:currentColor;stroke:none"')}</svg>`;
+/* song cover: a colour from the song's first chord, with its initial */
+const COVH=s=>{let h=0;for(const c of (s.id||s.t))h=(h*31+c.charCodeAt(0))%360;return h};
+const cover=(s,big)=>{const h=COVH(s);return`<span class="cov${big?" big":""}" aria-hidden="true" style="background:linear-gradient(140deg,hsl(${h} 75% 58%),hsl(${(h+40)%360} 70% 38%))">${esc((s.t||"?").replace(/^(A|The) /,"")[0])}</span>`};
+/* a short burst when something is passed or learned */
+function celebrate(big){if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;const b=document.createElement("div");b.className="burst";const cols=["var(--ok)","var(--hot)","var(--gold)","var(--early)","var(--late)"],n=big?34:18;
+ b.innerHTML=[...Array(n)].map((_,i)=>{const a=Math.PI*2*i/n+Math.random()*.4,d=(big?150:100)+Math.random()*80;return`<i style="background:${cols[i%5]};--x:${Math.round(Math.cos(a)*d)}px;--y:${Math.round(Math.sin(a)*d+60)}px;--r:${Math.round(Math.random()*540)}deg"></i>`}).join("");
+ document.body.appendChild(b);setTimeout(()=>b.remove(),1100)}
+/* entrance motion for a freshly drawn screen */
+function enter(el){el=el||view;el.classList.remove("enter");void el.offsetWidth;el.classList.add("enter");clearTimeout(enter.t);enter.t=setTimeout(()=>el.classList.remove("enter"),700)}
 const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
 const median=a=>{const s=a.slice().sort((x,y)=>x-y);return s.length?s[s.length>>1]:0};
 const r5=v=>Math.round(v/5)*5;
@@ -70,20 +93,20 @@ setInterval(()=>{document.querySelectorAll(".mv").forEach(m=>{const b=m.dataset.
 /* The strumming hand: a pick that swings down and up across six strings in time with the player.
    On air swings it moves beside the strings, so you see that the hand never stops. */
 function strumView(el,pat0){let pat="";
- el.innerHTML=`<div class="hand" aria-hidden="true">${[0,1,2,3,4,5].map(i=>`<div class="str" style="top:${24+i*21}px;height:${5-i*0.7}px"></div>`).join("")}<div class="pick" data-pk></div><div class="lab" data-lb></div></div><div class="cells" data-cells></div>`;
+ el.innerHTML=`<div class="hand" aria-hidden="true">${[0,1,2,3,4,5].map(i=>`<div class="str" style="top:${14+i*13}px;height:${3.6-i*0.45}px"></div>`).join("")}<div class="pick" data-pk></div><div class="lab" data-lb></div></div><div class="cells" data-cells></div>`;
  const pk=el.querySelector("[data-pk]"),lb=el.querySelector("[data-lb]"),cw=el.querySelector("[data-cells]");let cells=[],lit=null;
  const setPat=p=>{if(p===pat)return;pat=p;const six=p.length===6,lab=six?["1","2","3","4","5","6"]:["1","&","2","&","3","&","4","&"];cw.style.gridTemplateColumns=`repeat(${p.length},minmax(0,1fr))`;
   cw.innerHTML=[...p].map((c,i)=>`<div class="cell ${c==="-"?"gh":""}">${c==="D"?"↓":c==="U"?"↑":six?"·":i%2?"↑":"↓"}<small>${lab[i]}</small></div>`).join("");cells=[...cw.children];lit=null};
  setPat(pat0);
  return{setPat,cells:()=>cells,
   onCell(e,p){if(p)setPat(p);if(lit)lit.classList.remove("lit");lit=cells[e.cell];lit&&lit.classList.add("lit");const air=e.sym==="-",dur=(e.dt||0.3),ring=(pat.match(/[DU]/g)||[]).length<=2;
-   if(ring){if(!air){pk.style.transition="none";pk.style.transform="translateY(4px)";void pk.offsetWidth;pk.style.transition=`transform ${Math.min(0.25,dur*0.6)}s linear`;pk.style.transform="translateY(106px)"}pk.classList.remove("air");lb.textContent=air?"let it ring":"";return}
-   if(pat.length===6){pk.style.transition="none";pk.style.transform="translateY(4px)";void pk.offsetWidth;pk.style.transition=`transform ${dur*0.6}s linear,opacity .1s,left .1s`;pk.style.transform="translateY(106px)"}
-   else{pk.style.transition=`transform ${dur*0.9}s linear,opacity .1s,left .1s`;pk.style.transform=e.cell%2?"translateY(4px)":"translateY(106px)"}
+   if(ring){if(!air){pk.style.transition="none";pk.style.transform="translateY(2px)";void pk.offsetWidth;pk.style.transition=`transform ${Math.min(0.25,dur*0.6)}s linear`;pk.style.transform="translateY(62px)"}pk.classList.remove("air");lb.textContent=air?"let it ring":"";return}
+   if(pat.length===6){pk.style.transition="none";pk.style.transform="translateY(2px)";void pk.offsetWidth;pk.style.transition=`transform ${dur*0.6}s linear,opacity .1s,left .1s`;pk.style.transform="translateY(62px)"}
+   else{pk.style.transition=`transform ${dur*0.9}s linear,opacity .1s,left .1s`;pk.style.transform=e.cell%2?"translateY(2px)":"translateY(62px)"}
    pk.classList.toggle("air",air);lb.textContent=air?"air swing":""},
   flash(c,cls,ms){const x=cells[c];if(!x)return;x.classList.add(cls);setTimeout(()=>x.classList.remove(cls),ms||260)},
   paint(arr){cells.forEach((x,i)=>{x.classList.remove("good","meh","miss");if(arr&&arr[i])x.classList.add(arr[i])})},
-  reset(){if(lit)lit.classList.remove("lit");lit=null;pk.style.transition="none";pk.style.transform="translateY(4px)";pk.classList.remove("air");lb.textContent="";cells.forEach(x=>x.classList.remove("good","meh","miss"))}}}
+  reset(){if(lit)lit.classList.remove("lit");lit=null;pk.style.transition="none";pk.style.transform="translateY(2px)";pk.classList.remove("air");lb.textContent="";cells.forEach(x=>x.classList.remove("good","meh","miss"))}}}
 const cellLab=(pat,c)=>pat.length===6?String(c+1):["1","the “&” after 1","2","the “&” after 2","3","the “&” after 3","4","the “&” after 4"][c];
 
 /* ---------- hosted sync ---------- */
@@ -107,7 +130,7 @@ async function micReady(opt){opt=opt||{};if(!micCapable())return false;try{await
    3 timing: strum along to 8 clicks. Where his strums land is the delay we take off, so "on time" means on time with what he hears.
    The delay keeps fine-tuning itself from his playing afterwards (tuneLat). */
 const CALV=2;
-function micSetup(){return new Promise(res=>{stopAll();const o=document.createElement("div");o.className="overlay";o.innerHTML=`<div class="card ov"><span class="mute small">Calibration · about 40 seconds</span><h2 data-t>Step 1 of 3: the room</h2><p data-p style="margin:8px 0 12px">Stay quiet for a few seconds. I'm listening to the room and timing the delay between your phone's speaker and its mic. You'll hear a few ticks.</p>
+function micSetup(){return new Promise(res=>{stopAll();const o=document.createElement("div");o.className="overlay";o.innerHTML=`<div class="card ov"><div class="row" style="gap:10px"><span class="cov" style="background:var(--hotbg);color:var(--hot);width:44px;height:44px">${IC("mic")}</span><span class="kick">Setting up the mic · 40 seconds</span></div><h2 data-t style="margin-top:12px">Step 1 of 3: the room</h2><p data-p style="margin:0 0 14px;color:var(--ink2)">Stay quiet. I'm measuring the room and your phone's delay. You'll hear a few ticks.</p>
  <div class="lvl"><i data-ml></i><em data-gm></em></div><div class="dots4" data-d style="margin:16px 0"></div><div class="small" data-m></div><div class="row" style="justify-content:space-between;margin-top:8px"><button data-x>Cancel</button><button class="pri" data-r style="display:none">Try again</button></div></div>`;document.body.appendChild(o);
  const q=k=>o.querySelector(k);let lv=0,gate=0,raf=0,alive=true,un=[];const paint=()=>{if(!alive)return;q("[data-ml]").style.width=Math.min(100,Math.sqrt(lv)*140)+"%";q("[data-gm]").style.left=Math.min(100,Math.sqrt(gate)*140)+"%";lv*=0.92;raf=requestAnimationFrame(paint)};
  un.push(L.on_("level",v=>{lv=Math.max(lv,v.lev);gate=v.gate}));paint();
@@ -120,13 +143,13 @@ function micSetup(){return new Promise(res=>{stopAll();const o=document.createEl
  const collect=(n,secs)=>new Promise(ok=>{const got=[];let f=false;L.cal=true;dots(0,n);
   const fin=()=>{if(f)return;f=true;clearTimeout(to);u();L.cal=false;setTimeout(()=>ok(got),300)};
   const u=L.on_("onset",e=>{if(got.length>=n)return;got.push(e);dots(got.length,n);if(got.length===n)fin()});const to=setTimeout(fin,secs*1000);un.push(()=>{if(!f){f=true;clearTimeout(to);u()}})});
- async function guitar(){if(!alive)return;head("Step 2 of 3: your guitar","Play any chord 4 times at your normal volume, with the phone where you'll keep it while practising. Leave a second between strums.");
+ async function guitar(){if(!alive)return;head("Step 2 of 3: your guitar","Strum any chord 4 times at normal volume, a second apart. Keep the phone where it stays while you practise.");
   const a=await collect(4,20);if(!alive)return;
   if(a.length<4){retry(`<span class="bad">I only heard ${a.length} of 4 strums.</span> Move the phone closer (about 50 cm from the sound hole) and try again.`,guitar);return}
   R.strum=median(a.map(g=>g.lev));R.hf=median(a.map(g=>g.hf||0));soft()}
- async function soft(){if(!alive)return;head("Step 2 of 3: soft strums","Now 4 soft up-strums: brush just the thin strings, quietly, the way an up-strum sounds inside a pattern.");
+ async function soft(){if(!alive)return;head("Step 2 of 3: soft strums","Now 4 soft up-strums on the thin strings.");
   const a=await collect(4,20);if(!alive)return;R.soft=a.length>=3?median(a.map(g=>g.lev)):null;R.softN=a.length;timing()}
- async function timing(){if(!alive)return;head("Step 3 of 3: timing","Mute the strings with your fretting hand. After 4 count-in clicks, strum once on each of the next 8 clicks.");
+ async function timing(){if(!alive)return;head("Step 3 of 3: timing","Mute the strings. After 4 clicks, strum once on each of the next 8.");
   const c=E.ac(),dt=0.75,t0=c.currentTime+1.2,got=[];
   for(let b=0;b<12;b++){const t=t0+b*dt,os=c.createOscillator(),g=c.createGain();os.frequency.value=1900;g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(b<4||b%4===0?0.4:0.28,t+0.004);g.gain.exponentialRampToValueAtTime(0.0008,t+0.05);os.connect(g).connect(c.destination);os.start(t);os.stop(t+0.07)}
   const u=L.on_("onset",e=>got.push(e.t)),u2=L.on_("weak",e=>got.push(e.t));un.push(u,u2);
@@ -142,18 +165,18 @@ function micSetup(){return new Promise(res=>{stopAll();const o=document.createEl
   S.calib={v:CALV,d:today(),amb,strum:R.strum,soft:R.soft,lat,latLoop:R.latLoop,latTap:R.latTap,how:R.how,loopOk:R.loopOk,auto:0};save();
   const room=amb<0.005?["Quiet ✓","good for hearing soft strums"]:amb<0.0125?["Some background noise","soft strums may be missed; a quieter spot helps"]:["Noisy","only clear strums will count here; find a quieter spot if you can"];
   const ratio=R.soft&&amb?R.soft/amb:null,gtr=R.hf<10?["Faint","move the phone closer to the sound hole"]:ratio!=null&&ratio<4?["Loud strums clear, soft ones close to the room noise","soft up-strums may be missed"]:["Clear ✓",R.soft?"normal and soft strums both stand out from the room":"normal strums stand out; soft ones were too quiet to measure"];
-  head("Calibrated ✓","Here is what I measured. Listening now uses these numbers.");
+  head("Mic set up","Here is what I measured. Listening now uses these numbers.");
   q("[data-m]").innerHTML=`<div class="smap"><div class="pr2" style="grid-template-columns:minmax(0,1fr) auto"><span><b>Room</b><br><span class="small mute">${esc(room[1])}</span></span><span>${esc(room[0])}</span></div>
    <div class="pr2" style="grid-template-columns:minmax(0,1fr) auto"><span><b>Your guitar</b><br><span class="small mute">${esc(gtr[1])}</span></span><span>${esc(gtr[0])}</span></div>
    <div class="pr2" style="grid-template-columns:minmax(0,1fr) auto"><span><b>Delay</b><br><span class="small mute">${R.how==="tap"?"from where your strums landed on the clicks":`from the speaker test${R.tapN!=null?` (your strums were ${R.tapN<6?`heard ${R.tapN} of 8 times`:`spread over ${R.tapSpread} ms`}, so I didn't use them)`:""}`}</span></span><span><b>${Math.round(lat*1000)} ms</b></span></div></div>
-   <p class="small mute">I keep fine-tuning the delay from your playing. Calibrate again in More if you change room, move the phone or put headphones on.</p>`;
+   <p class="small mute">I keep fine-tuning the delay from your playing. Calibrate again under You if you change room, move the phone or put headphones on.</p>`;
   const r=q("[data-r]");r.style.display="";r.textContent="Done";r.onclick=()=>close(true);q("[data-x]").style.display="none"}
  (async()=>{const r=await L.calibrate();if(!alive)return;R.latLoop=r.lat;R.loopOk=r.ok;guitar()})()})}
 /* After a scored run: if his strums sit consistently early or late against the beat, move the delay halfway toward them.
    Grades use his own pulse, so this only sharpens which strum belongs to which beat and the live colours. */
 /* if the room is clearly louder than when he calibrated, say so once a session */
 let roomWarned=false;
-function roomCheck(alive){setTimeout(()=>{const a=L.ambient?L.ambient():0,c=S.calib;if(!roomWarned&&alive()&&c&&c.amb&&a>Math.max(0.006,c.amb*2.5)){roomWarned=true;toast("This room is louder than when you calibrated. If strums get missed, calibrate again under More › Microphone.")}},2500)}
+function roomCheck(alive){setTimeout(()=>{const a=L.ambient?L.ambient():0,c=S.calib;if(!roomWarned&&alive()&&c&&c.amb&&a>Math.max(0.006,c.amb*2.5)){roomWarned=true;toast("This room is louder than when you calibrated. If strums get missed, calibrate again under You › Microphone.")}},2500)}
 function tuneLat(r){if(!r||!r.heard||!r.hits||r.hits.size<12||r.cons<60)return;const m=r.med;if(Math.abs(m)<0.025)return;
  S.lat=Math.max(0,Math.min(0.4,(S.lat==null?0.03:S.lat)+m*0.5));L.lat=S.lat;if(S.calib)S.calib.auto=(S.calib.auto||0)+1;save()}
 function speak(t){if(S.speak===false||!("speechSynthesis" in window))return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.rate=1.05;speechSynthesis.speak(u)}catch(e){}}
@@ -214,10 +237,10 @@ function loopBlock(el,cfg,done){const st=lvS(cfg.key,cfg.bpm);let bpm=cfg.fixed?
  function ready(){running=false;el.innerHTML=`<p class="kick" data-kick>${esc(cfg.kick||"")}</p><h1>${esc(cfg.title)}</h1><p class="line">${cfg.capo?`<span class="chip">Capo ${cfg.capo}</span> `:""}${esc(cfg.line||"")}</p>
   ${bars?`<div class="nown"><div style="text-align:center"><div class="cname" data-now>${esc(bars[0][0])}</div><div data-nd>${chordSVG(bars[0][0],96)}</div></div><div class="nx"><div class="small mute">Next</div><div data-xd>${chordSVG((bars[1%bars.length]||bars[0])[0],60)}</div></div></div><div class="chart">${bars.map((b,i)=>`<div class="bar" data-b="${i}">${b.map(esc).join("<span class='mute'>/</span>")}</div>`).join("")}</div>`:""}
   <div data-sv></div><div class="cue" data-cue></div><div data-mt></div>
-  <div class="row sp small mute" style="margin-top:8px"><button class="link" data-demo>▶ Hear it first</button><span><button class="link" data-dn aria-label="Slower">−</button><b data-bpm style="color:var(--ink)">${bpm}</b> BPM<button class="link" data-up aria-label="Faster">+</button></span></div>`;
+  <div class="row sp" style="margin-top:10px"><button class="chip" data-demo style="min-height:44px;padding:0 16px">${IC("play")} Hear it</button><span class="chip" style="padding:0 4px;gap:0"><button data-dn aria-label="Slower" style="min-height:44px;min-width:44px;padding:0;background:none">${IC("minus")}</button><b data-bpm style="font:800 18px var(--hd);min-width:2.2ch;text-align:center">${bpm}</b>&nbsp;<span class="mute" style="font-size:13px">BPM</span><button data-up aria-label="Faster" style="min-height:44px;min-width:44px;padding:0;background:none">${IC("plus")}</button></span></div>`;
   sv=strumView(el.querySelector("[data-sv]"),pats[0]);const q=s=>el.querySelector(s);
   const setB=v=>{bpm=Math.max(40,Math.min(cap+20,v));q("[data-bpm]").textContent=bpm;if(!cfg.fixed){st.bpm=bpm;st.streak=0;st.fails=0;save()}};q("[data-dn]").onclick=()=>setB(bpm-5);q("[data-up]").onclick=()=>setB(bpm+5);
-  q("[data-demo]").onclick=()=>{if(running)return;if(player.on){stopAll();return}stopAll();q("[data-demo]").textContent="■ Stop";activeStop=()=>{sv.reset();const d=el.querySelector("[data-demo]");d&&(d.textContent="▶ Hear it first")};
+  q("[data-demo]").onclick=()=>{if(running)return;if(player.on){stopAll();return}stopAll();q("[data-demo]").innerHTML=IC("stop")+" Stop";activeStop=()=>{sv.reset();const d=el.querySelector("[data-demo]");d&&(d.innerHTML=IC("play")+" Hear it")};
    player.start({pattern:pats[0],barPat:b=>pats[b%pats.length],bpm,bars,chord:cfg.chord,capo:cfg.capo,muted:cfg.muted,guitar:true,click:true,countIn:true,onCell:e=>{paint(e);if(e.bar>=Math.max(2,Math.min(unit,4)))stopAll()}})};
   setCTA("Start",start,cfg.skippable?{sec:"Skip for today",secFn:()=>{stopAll();done({skip:true})}}:null)}
  let sv=null,lastBar=-2;
@@ -235,24 +258,26 @@ function loopBlock(el,cfg,done){const st=lvS(cfg.key,cfg.bpm);let bpm=cfg.fixed?
      cue.textContent=!ex.length?"":hit===0&&lis.hits.size===0?"":xt>=2?(ex.length<=4?"One strum, then let it ring":"Miss the strings on the gaps"):hit<ex.length*0.7?(ex.length<=4?"Strum on beat 1, ready or not":"Keep the hand moving"):"Steady ✓"}
     if(live&&e.bar===3&&lis.hits.size+lis.extras.length===0){ended=true;player.stop();activeStop=null;clean();cantHear();return}}
    if(e.bar>=N&&!ended){ended=true;const slots=player.slots.filter(s=>s.bar>=0&&s.bar<N);setTimeout(()=>{player.stop();activeStop=null;clean();if(live)verdict(grade(slots,lis.hits,lis.extras,60/bpm/per,cfg.cons||75,pats));else selfRate(el,"The mic isn't available here, so rate it yourself.",v=>verdict({heard:true,pass:v===2,self:true,cue:v===2?"Good. On we go.":v===1?"Close. Two clean runs in a row is the standard.":"Slow it down and go again. Slow and clean builds the skill fastest.",say:"",strip:""}))},420)}}})}
- function cantHear(){el.innerHTML=`<div class="verdict fail"><div class="big">I can't hear you</div></div><p class="line" style="text-align:center">I stopped after two bars because no strums came through. Move the phone closer, about half a metre from the sound hole, and check the mic under More.</p>`;resultCTA(false,ready,()=>done({pass:false}),{nextLabel:"Move on →"})}
+ function cantHear(){el.innerHTML=`<div class="verdict fail"><div class="big">I can't hear you</div></div><p class="line" style="text-align:center">I stopped after two bars because no strums came through. Move the phone closer, about half a metre from the sound hole, and check the mic under You.</p>`;resultCTA(false,ready,()=>done({pass:false}),{nextLabel:"Move on →"})}
  function verdict(r){tries++;let note="";const one=cfg.oneTry;
   if(r.heard&&!cfg.fixed){if(r.pass){st.pass=true;st.streak=(st.streak||0)+1;st.fails=0;if(st.streak>=2&&bpm<cap){st.bpm=Math.min(cap,bpm+5);st.streak=0;note=`Two clean runs in a row. Next time: ${st.bpm} BPM.`}}
    else{st.streak=0;st.fails=(st.fails||0)+1;if(st.fails>=2&&bpm>45){bpm-=5;st.bpm=bpm;st.fails=0;note=`I've slowed it to ${bpm} BPM. Slow and clean wins.`}}}
   const prev=r.heard&&!r.self?(st.h||[]).slice(-1)[0]:null;
   if(r.heard&&!r.self){(st.h=st.h||[]).push({d:today(),bpm,pass:r.pass,cons:r.cons,hit:r.hit});if(st.h.length>20)st.h=st.h.slice(-20)}save();if(r.say)speak(r.say);if(r.pass&&cfg.onPass)note=(cfg.onPass()||"")+(note?" "+note:"");
-  el.innerHTML=`<div class="verdict ${r.pass?"pass":"fail"}"><div class="big">${one?"Got it":r.pass?"✓ Passed":r.heard?"Not yet":"Didn't hear you"}</div>${r.heard&&!r.self?`<div class="num">${r.cons}<small>% steady</small></div><div class="small mute">${r.hit}% of strums heard${r.extras?` · ${r.extras} on the air swings`:""} · ${bpm} BPM</div>`:""}</div>
+  const fo={bpm,prev,consMin:cfg.cons||75};
+  el.innerHTML=`<p class="kick" style="text-align:center">${esc(cfg.title)}</p><div class="verdict ${r.pass?"pass":"fail"}"><div class="big">${one?"Got it":r.pass?"Passed":r.heard?"Not yet":"Didn't hear you"}</div>${r.heard&&!r.self?(!r.pass&&r.extras?`<div class="num">${r.extras}</div><div class="small mute">air swings hit the strings · ${r.cons}% steady</div>`:`<div class="num">${r.cons}<small>%</small></div><div class="small mute">steady${r.extras?` · ${r.extras} air swings touched`:""}</div>`):""}</div>
+  ${window.GLF?GLF.stats(r,fo):""}
   <div class="tip"><b>${r.pass?"Keep doing this":"Fix this first"}</b><p>${esc(r.cue)}</p></div>
-  ${note?`<p style="text-align:center;font-weight:600;margin-top:10px">${esc(note)}</p>`:""}${window.GLF?GLF.report(r,{bpm,prev,consMin:cfg.cons||75}):""}${r.heard&&!r.self?`<p style="text-align:center"><button class="link" data-cn>Coach's notes</button></p><div class="out" data-co></div>`:""}`;
+  ${note?`<p style="text-align:center;font-weight:600;margin-top:10px">${esc(note)}</p>`:""}${window.GLF?GLF.body(r,fo):""}${r.heard&&!r.self?`<p style="text-align:center"><button class="link" data-cn>${IC("chat")} Coach's notes</button></p><div class="out" data-co></div>`:""}`;enter(el);if(r.pass&&!one)celebrate();
   const cn=el.querySelector("[data-cn]");if(cn)cn.onclick=()=>{cn.disabled=true;tutorAsk(`You are Rafn's guitar teacher, reviewing one practice take the app just measured.\n${PROFILE}\nExercise: ${cfg.kick||""} — ${cfg.title}. Pattern(s) per bar: ${[...new Set(pats)].join(" , ")} (D down, U up, - air swing; 8 cells = 1 & 2 & 3 & 4 &). ${bars?"Chart: "+bars.map(b=>b.join("/")).join(" | ")+".":""} Tempo ${bpm} BPM.\nMeasured: ${r.pass?"PASSED":"not passed"}; steadiness ${r.cons}% (share of strums within about 45 ms of his own average timing, so device delay doesn't matter); ${r.hit}% of expected strums landed; ${r.extras} hits on air-swing slots (worst cells ${JSON.stringify(r.wx)}); weakest expected cells ${JSON.stringify(r.wm)}.\nEarlier takes of this exercise: ${JSON.stringify((st.h||[]).slice(-8))}\nThe mic cannot tell down-strums from up-strums or see his hands, so don't claim to.\nReply in under 110 words, plain text with **bold** labels: **What I heard**, **Fix this first** (one physical cue), **Do next**.`,null,el.querySelector("[data-co]"))};
   resultCTA(one||r.pass,()=>{stopAll();ready()},()=>done({pass:!!r.pass,r}),{nextLabel:!r.pass&&!one&&tries>=3?"Move on →":"Next →"})}
  ready()}
 
 /* ---------- block: copy me (the strumming ladder) ---------- */
 function rungBlock(el,cfg,done){const R=rung(cfg.rung),pat=PAT[R.pat].c,per=2;let bpm=R.bpm,tries=0,sv=null,running=false,log=[];
- function ready(){el.innerHTML=`<p class="kick">New skill · step ${RUNGS.indexOf(R)+1} of ${RUNGS.length} on the strumming ladder</p><h1>${esc(R.t)}</h1><p class="line">${esc(R.line)} Mute the strings with your fretting hand.</p>
+ function ready(){el.innerHTML=`<p class="kick">New skill · ladder step ${RUNGS.indexOf(R)+1} of ${RUNGS.length}</p><h1>${esc(R.t)}</h1><p class="line">${esc(R.line)} Strings muted.</p>
   <div data-sv></div><div class="who"><span data-w="c">Coach plays</span><span data-w="y">You copy</span></div><div class="dots3" data-d>${[0,1,2].map(()=>"<i></i>").join("")}</div><div class="cue" data-cue>Three clean copies in a row locks it in</div><div data-mt></div>
-  <div class="row sp small mute"><button class="link" data-demo>▶ Watch it first</button><span><b data-bpm style="color:var(--ink)">${bpm}</b> BPM</span></div>`;sv=strumView(el.querySelector("[data-sv]"),pat);
+  <div class="row sp" style="margin-top:10px"><button class="chip" data-demo style="min-height:44px;padding:0 16px">${IC("eye")} Watch it</button><span class="chip" style="min-height:44px"><b data-bpm style="font:800 18px var(--hd)">${bpm}</b><span class="mute" style="font-size:13px">BPM</span></span></div>`;sv=strumView(el.querySelector("[data-sv]"),pat);
   el.querySelector("[data-demo]").onclick=()=>{if(running)return;if(player.on){stopAll();return}stopAll();activeStop=()=>sv.reset();player.start({pattern:pat,bpm,muted:true,guitar:true,click:true,countIn:true,onCell:e=>{sv.onCell(e);if(e.bar>=2)stopAll()}})};
   setCTA("Start",()=>go(0,0),{sec:"Skip for today",secFn:()=>{stopAll();done({skip:true})}})}
  async function go(round0,row0){stopAll();if(!round0)log=[];const live=await micReady();let stopMeter=null,lis=null,round=round0,row=row0,bad=0,ended=false,faults={x:0,m:0,t:0,cell:-1};running=true;const q=s=>el.querySelector(s);
@@ -273,8 +298,8 @@ function rungBlock(el,cfg,done){const R=rung(cfg.rung),pat=PAT[R.pat].c,per=2;le
      else if(round>=4){ended=true;player.stop();activeStop=null;clean();selfRate(el,"Could you copy it cleanly three times in a row?",v=>finish(v===2,{self:true}))}}}}})}
  function finish(pass,f){tries++;if(pass){S.rung[R.id]={d:today(),bpm};lvS("rung:"+R.id,R.bpm);save();speak("Locked in.")}
   const why=!pass&&f&&!f.self?(f.x>=f.m&&f.x>=f.t&&f.x?`The sticking point: you touch the strings on ${cellLab(pat,f.cell)}, which should be an air swing. Watch the pick: on that beat it moves beside the strings.`:f.m>=f.t&&f.m?`The sticking point: the strum on ${cellLab(pat,f.cell)} keeps going missing. Say the pattern out loud while you play: “${PAT[R.pat].say}”.`:"You have the right strums, but the spacing is uneven. Say the pattern out loud and let the click lead."):"";
-  el.innerHTML=`<div class="verdict ${pass?"pass":"fail"}"><div class="big">${pass?"✓ Locked in":"Not yet"}</div></div><p class="line" style="text-align:center">${pass?esc(R.why)+" From tomorrow this is your warm-up.":esc(why||"No problem. This one takes a few days.")}</p>${pass?"":`<p class="small mute" style="text-align:center">If you move on, it comes back tomorrow. Sleep is when this kind of skill sets.</p>`}${roundsHTML(log,f&&f.self)}`;
-  resultCTA(pass,()=>{stopAll();ready()},()=>done({pass}),{againLabel:pass?"↻ Practise again":"Try again"})}
+  el.innerHTML=`<p class="kick" style="text-align:center">${esc(R.t)}</p><div class="verdict ${pass?"pass":"fail"}"><div class="big">${pass?"Locked in":"Not yet"}</div></div><p class="line" style="text-align:center">${pass?esc(R.why)+" From tomorrow this is your warm-up.":esc(why||"No problem. This one takes a few days.")}</p>${pass?"":`<p class="small mute" style="text-align:center">If you move on, it comes back tomorrow. Sleep is when this kind of skill sets.</p>`}${roundsHTML(log,f&&f.self)}`;
+  enter(el);if(pass)celebrate(true);resultCTA(pass,()=>{stopAll();ready()},()=>done({pass}),{againLabel:pass?"↻ Practise again":"Try again"})}
  ready()}
 
 /* every copy round he played, with what the mic heard in it */
@@ -287,7 +312,7 @@ function roundsHTML(log,self){if(self)return`<p class="small mute" style="text-a
 /* ---------- block: chord doctor ---------- */
 function doctorBlock(el,cfg,done){const name=cfg.chord,F=CH[name],idx=F.map((s,i)=>s[0]>=0?i:-1).filter(i=>i>=0);let st=new Array(6).fill(null),tries=0,timer=null,alive=true;
  const freq=i=>E.OPEN[i]*Math.pow(2,F[i][0]/12);
- const draw=msg=>{el.innerHTML=`<p class="kick">Chord check</p><h1>${esc(name)}</h1><p class="line">${esc(TIP[name]||"")}</p><div class="cd" style="margin:8px 0">${chordSVG(name,230,st)}</div><div class="cue" data-cue>${msg||""}</div><div data-mt></div><p style="text-align:center"><button class="link" data-h>▶ Hear the chord</button></p>`;el.querySelector("[data-h]").onclick=()=>E.strum(CH,name,0)};
+ const draw=msg=>{el.innerHTML=`<p class="kick">Chord check</p><h1>${esc(name)}</h1><p class="line">${esc(TIP[name]||"")}</p><div class="cd" style="margin:8px 0">${chordSVG(name,230,st)}</div><div class="cue" data-cue>${msg||""}</div><div data-mt></div><p style="text-align:center"><button class="chip" data-h style="min-height:44px;padding:0 16px">${IC("play")} Hear it</button></p>`;el.querySelector("[data-h]").onclick=()=>E.strum(CH,name,0)};
  function fix(i,kind){const [fr,fi]=F[i],sn=`${STRN[i].split(" ")[0]} string`;if(fr>0)return kind==="open"?`On the ${sn} I hear the open string: finger ${fi} isn't pressing it down. Press with the fingertip, right behind the fret.`:`The ${sn} isn't ringing. Press finger ${fi} down with its tip, close to the fret, and check that no other finger is leaning on that string.`;
   const nb=[i-1,i+1].map(j=>F[j]).find(s=>s&&s[0]>0);return nb?`The open ${sn} is blocked. Finger ${nb[1]} is leaning on it: arch that finger so only its tip touches the neck.`:`The open ${sn} isn't ringing. Make sure nothing is resting on it.`}
  function ready(){st.fill(null);draw("Hold the chord. I'll check one string at a time.");setCTA(micCapable()?"I'm holding it: listen":"All strings ring",micCapable()?start:()=>result([]),{sec:micCapable()?"Skip for today":"Some strings are dead",secFn:micCapable()?()=>{stop();done({skip:true})}:()=>{draw("Pluck one string at a time, find the dead one, and fix that finger. Then try again.");setCTA("All strings ring now",()=>result([]),{sec:"Move on",secFn:()=>done({pass:false})})}})}
@@ -308,10 +333,10 @@ function doctorBlock(el,cfg,done){const name=cfg.chord,F=CH[name],idx=F.map((s,i
    else if(p.t-t0>=0.8){if(a.tot<Math.max(floor*4,refT*0.003)){phase=0;heard=false;return}refT=Math.max(refT,a.tot);const rose=a.e[0]>pre.e[0]*4&&a.e[0]>a.tot*0.04&&a.e[0]>ref*0.01,sust=p.e[0]>a.e[0]*0.015,open=fs.length>1&&a.e[1]>pre.e[1]*4&&a.e[1]>a.e[0]*2&&a.e[1]>a.tot*0.04&&p.e[1]>a.e[1]*0.015;
     if(open)next(false,"open");else if(rose&&sust){ref=Math.max(ref,a.e[0]);next(true)}else if(att<1){att++;ask(true)}else next(false,"dead")}},40)}
  function result(bad){tries++;stop();const ok=!bad.length;if(ok){S.chords[name]={d:today()};save();speak("Clean chord.")}
-  draw(ok?"":"");el.querySelector("[data-cue]").outerHTML=`<div class="verdict ${ok?"pass":"fail"}" style="padding:0"><div class="big">${ok?"✓ Every string rings":bad.length===1?"One string to fix":bad.length+" strings to fix"}</div></div>${ok?"":`<p class="line" style="text-align:center;margin-top:8px">${esc(fix(bad[0][0],bad[0][1]))}</p>`}`;
+  draw(ok?"":"");el.querySelector("[data-cue]").outerHTML=`<div class="verdict ${ok?"pass":"fail"}" style="padding:0"><div class="big">${ok?"Every string rings":bad.length===1?"One string to fix":bad.length+" strings to fix"}</div></div>${ok?"":`<p class="line" style="text-align:center;margin-top:8px">${esc(fix(bad[0][0],bad[0][1]))}</p>`}`;
   if(bad.length>1){const fl=el.querySelector(".verdict + p.line")||el.querySelector(".verdict");fl.insertAdjacentHTML("afterend",`<p class="small mute" style="text-align:center">Also: ${bad.slice(1).map(b=>esc(STRN[b[0]].split(" ")[0])+" string "+(b[1]==="open"?"sounding open":"not ringing")).join(", ")}.</p>`)}
   el.insertAdjacentHTML("beforeend",`<p class="small mute" style="text-align:center;margin-top:8px">I listen to one string at a time for its note. I can't see your fingers, so the finger I name is my best guess from which note was missing.</p>`);
-  resultCTA(ok,()=>{alive=true;ready()},()=>done({pass:ok}),{againLabel:ok?"↻ Check again":"Check again"})}
+  if(ok)celebrate();resultCTA(ok,()=>{alive=true;ready()},()=>done({pass:ok}),{againLabel:ok?"↻ Check again":"Check again"})}
  ready()}
 
 /* ---------- block: one-minute changes ---------- */
@@ -326,21 +351,21 @@ function changesBlock(el,cfg,done){const pair=cfg.pair;let iv=null,un=null,count
  function confirm(){let n=live&&count?count:(best(pair)||15);el.innerHTML=`<p class="kick">Time!</p><h1>How many clean changes?</h1><p class="line">${live&&count?`I counted ${count}. Correct it if I'm off.`:"Set the number you counted."}</p><div class="step"><button data-m aria-label="One less">−</button><b data-n>${n}</b><button data-p aria-label="One more">+</button></div>`;
   const show=()=>el.querySelector("[data-n]").textContent=n;el.querySelector("[data-m]").onclick=()=>{n=Math.max(1,n-1);show()};el.querySelector("[data-p]").onclick=()=>{n=Math.min(120,n+1);show()};
   setCTA("Save",()=>{const prev=best(pair);S.logs.push({p:pair[0]+"|"+pair[1],n,d:today()});if(S.logs.length>1500)S.logs=S.logs.slice(-1500);save();const up=n-prev;
-   el.innerHTML=`<div class="verdict ${n>=GOAL||up>0?"pass":""}"><div class="num">${n}</div><div class="big" style="font-size:30px">${n>=GOAL?"✓ That change is song-ready":prev&&up>0?`Up ${up} from your best`:prev?`Your best is still ${prev}`:"That's your starting number"}</div></div><p class="line" style="text-align:center">${n>=GOAL?"Fast enough to use in a song without thinking.":`${GOAL-n} to go. One minute a day moves this faster than anything else.`}</p>`;
+   el.innerHTML=`<div class="verdict ${n>=GOAL||up>0?"pass":""}"><div class="num">${n}</div><div class="big" style="font-size:28px">${n>=GOAL?"Song-ready":prev&&up>0?`Up ${up} from your best`:prev?`Your best is still ${prev}`:"That's your starting number"}</div></div><p class="line" style="text-align:center">${n>=GOAL?"Fast enough to use in a song without thinking.":`${GOAL-n} to go. One minute a day moves this faster than anything else.`}</p>`;
    el.insertAdjacentHTML("beforeend",`<p class="small mute" style="text-align:center;margin-top:8px">${live&&count?`I counted a change each time the chord I heard switched and held. I can't tell whether every string rang, so the number you saved is the one that counts.`:"This is your own count. Nothing was measured."}</p>`);
-   speak(n>=GOAL?"Song ready.":up>0&&prev?"New best.":"Saved.");resultCTA(true,()=>ready(),()=>done({pass:true,n}),{againLabel:"↻ Another minute"})})}
+   speak(n>=GOAL?"Song ready.":up>0&&prev?"New best.":"Saved.");if(n>=GOAL||(prev&&up>0))celebrate(n>=GOAL);enter(el);resultCTA(true,()=>ready(),()=>done({pass:true,n}),{againLabel:"↻ Another minute"})})}
  ready()}
 
 /* ---------- blocks: tune, info ---------- */
 function tuneBlock(el,cfg,done){el.innerHTML=`<p class="kick">First things first</p><h1>Tune up</h1><div id="tb" style="margin-top:8px"></div>`;const stop=tunerWidget(el.querySelector("#tb"),{embed:true,onAll:()=>{speak("All six in tune.");setCTA("Next →",()=>{stop();done({pass:true})},{cls:"go"})}});
  activeStop=stop;const fin=()=>{stop();done({pass:true})};
  if(L&&L.on)setCTA("I'm in tune →",fin);else setCTA(micCapable()?"Start tuner":"I'm in tune",micCapable()?()=>{el.querySelector("#tb [data-go]").click();setCTA("I'm in tune →",fin)}:()=>done({pass:true}),micCapable()?{sec:"Already in tune",secFn:fin}:null)}
-function infoBlock(el,cfg,done){el.innerHTML=`<p class="kick">${esc(cfg.kick||"")}</p><h1>${esc(cfg.title)}</h1><p class="line">${esc(cfg.line)}</p>${cfg.html||""}`;setCTA(cfg.cta||"Let's go",()=>done({pass:true}))}
+function infoBlock(el,cfg,done){el.innerHTML=`<p class="kick">${esc(cfg.kick||"")}</p><h1>${esc(cfg.title)}</h1><p class="line">${esc(cfg.line)}</p>${cfg.html||""}${cfg.mic?`<div class="hero" style="display:grid;grid-template-columns:56px minmax(0,1fr);gap:14px;align-items:center"><span class="cov" style="width:56px;height:56px;background:var(--hotbg);color:var(--hot)">${IC("mic")}</span><span><b style="display:block">I listen through the microphone</b><span class="small mute">Prop the phone about half a metre from the guitar. Sound is analysed on the phone; nothing is recorded.</span></span></div>`:""}`;setCTA(cfg.cta||"Let's go",()=>done({pass:true}))}
 
 /* ---------- AI coach ---------- */
 let samp=null,sampImg=false;
 async function blobB64(b){return await new Promise(r=>{const f=new FileReader();f.onload=()=>r(String(f.result).split(",")[1]);f.readAsDataURL(b)})}
-async function tutorAsk(prompt,images,out){if(!samp&&CFG.tutorUrl){if(!(await jwt())){out.innerHTML='Log in under <a href="#more">More</a> to use your coach.';return}out.textContent="Thinking…";
+async function tutorAsk(prompt,images,out){if(!samp&&CFG.tutorUrl){if(!(await jwt())){out.innerHTML='Log in under <a href="#more">You</a> to use your coach.';return}out.textContent="Thinking…";
   try{const imgs=[];for(const b of (images||[]).slice(0,4))imgs.push(await blobB64(b));const j=await hostedCall({prompt,images:imgs});out.innerHTML=j&&j._ok?md(j.text||""):esc((j&&j.error)||"The tutor couldn't answer.")}catch(e){out.textContent="The tutor couldn't be reached."}return}
  if(!samp){out.textContent="The tutor isn't connected in this version yet.";return}out.textContent="Thinking…";
  try{const r=await samp(prompt,{images:images&&images.length&&sampImg?images:undefined,modelTier:"default",cache:false,onText:({text})=>{out.innerHTML=md(text)}});out.innerHTML=md(r.text)}
@@ -349,12 +374,12 @@ const md=t=>esc(t).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>");
 const PROFILE="Student: left-handed person playing a right-handed acoustic guitar, so he strums with his non-dominant hand. About 6 months of playing. Knows basic open chords but changes are slow and strumming is his weakest skill. He is a personal trainer, so training analogies (reps, progressive overload, motor learning) land well. He learns visually. Be warm but direct, like an in-person teacher. No disclaimers.";
 /* ---------- mic check + tuner ---------- */
 function micCheckWidget(el){
- el.innerHTML=`<div class="row" style="justify-content:space-between"><button class="pri" data-mc>🎙 Start mic check</button><span>Strums heard: <b data-oc style="font:700 30px/1 'Barlow Condensed'">0</b> <span class="dot" data-dot></span></span></div>
- <div class="lvl" style="margin-top:10px"><i data-ml></i><em data-gm></em></div><p class="small mute" style="margin:4px 0 0" data-mt>The bar is what the mic hears. Only sounds that pass the marker count as a strum, so talking and small noises are ignored.</p>
+ el.innerHTML=`<div class="row" style="justify-content:space-between"><button data-mc>${IC("mic")} Mic check</button><span class="small mute">Strums heard <b data-oc style="font:800 28px/1 var(--hd);color:var(--ink);vertical-align:-3px">0</b> <span class="dot" data-dot></span></span></div>
+ <div class="lvl" style="margin-top:10px"><i data-ml></i><em data-gm></em></div><p class="small mute" style="margin:6px 0 0" data-mt>The bar is what the mic hears. Only sounds past the marker count as a strum.</p>
  <div class="row" style="margin-top:10px"><button data-teach>Calibrate again</button><span class="small" data-tm>${S.calib?`Calibrated ${esc(S.calib.d)}.`:""}</span></div>`;
  const q=s=>el.querySelector(s);let u=[],n=0,lv=0,gate=0,raf=0,on=false;
  const paint=()=>{if(!on)return;q("[data-ml]").style.width=Math.min(100,Math.sqrt(lv)*140)+"%";q("[data-gm]").style.left=Math.min(100,Math.sqrt(gate)*140)+"%";lv*=0.92;raf=requestAnimationFrame(paint)};
- const stop=()=>{on=false;u.forEach(f=>f());u=[];cancelAnimationFrame(raf);q("[data-mc]").textContent="🎙 Start mic check"};
+ const stop=()=>{on=false;u.forEach(f=>f());u=[];cancelAnimationFrame(raf);q("[data-mc]").innerHTML=IC("mic")+" Mic check"};
  const start=async()=>{if(!(await micReady()))return false;on=true;n=0;q("[data-oc]").textContent="0";q("[data-mc]").textContent="Stop mic check";
   u.push(L.on_("onset",()=>{n++;q("[data-oc]").textContent=n;const d=q("[data-dot]");d.classList.add("hit");setTimeout(()=>d.classList.remove("hit"),150)}),L.on_("level",v=>{lv=Math.max(lv,v.lev);gate=v.gate}));paint();return true};
  q("[data-mc]").onclick=()=>on?stop():start();
@@ -365,19 +390,20 @@ function micCheckWidget(el){
    Works like a clip-on tuner: it shows whatever it hears straight away and the needle follows the peg as you turn it.
    Readings come ~30 times a second; a 3-reading median drops stray ones; a string counts as tuned after 0.4 s inside ±4 cents. */
 function tunerWidget(el,o){o=o||{};const NAMES=["E","A","D","G","B","E"],NUM=[6,5,4,3,2,1],FULL=["low E","A","D","G","B","high E"],OPEN=E.OPEN;
- el.innerHTML=`<div class="tuner"><div class="tstr">${NAMES.map((n,i)=>`<button data-s="${i}" aria-label="String ${NUM[i]}, ${FULL[i]}"><b>${n}</b><small>${NUM[i]}</small></button>`).join("")}</div>
- <div class="tface"><div class="tnote" data-n>&nbsp;</div><div class="tcents"><b data-c>&nbsp;</b><small data-cu></small></div></div>
+ el.innerHTML=`<div class="tuner">
+ <div class="tface"><div class="tnote" data-n>–</div><div class="tcents"><b data-c>&nbsp;</b><small data-cu></small></div></div>
  <div class="gauge" aria-hidden="true"><div class="gz"></div>${[-40,-30,-20,-10,10,20,30,40].map(c=>`<i style="left:${50+c}%"></i>`).join("")}<b class="gc"></b><div class="needle" data-nd></div></div>
- <div class="row small mute" style="justify-content:space-between"><span>♭ too low</span><span data-hz></span><span>too high ♯</span></div>
+ <div class="row small mute" style="justify-content:space-between"><span>♭ low</span><span data-hz></span><span>high ♯</span></div>
  <div class="tmsg" data-m>Tap start, then pluck one string</div><div class="small mute" data-sub style="text-align:center;min-height:1.4em">&nbsp;</div>
- <div class="lvl" style="margin-top:8px" aria-hidden="true"><i data-tl></i></div><div class="small" data-ms style="text-align:center;margin-top:4px;min-height:1.4em">Mic off</div>
- <div class="row" style="margin-top:10px;${o.embed?"display:none":""}"><button class="pri" data-go style="min-height:52px;flex:1">🎙 Start tuner</button></div>
- <p class="small mute" data-mode style="margin:8px 0 0;text-align:center">It finds the string you pluck. Tap a letter to stay on one string.</p></div>`;
+ <div class="tstr" style="margin-top:10px">${NAMES.map((n,i)=>`<button data-s="${i}" aria-label="String ${NUM[i]}, ${FULL[i]}"><b>${n}</b><small>${NUM[i]}</small></button>`).join("")}</div>
+ <p class="small mute" data-mode style="margin:8px 0 0;text-align:center">It finds the string you pluck. Tap a letter to stay on one string.</p>
+ <div class="lvl" style="margin-top:14px" aria-hidden="true"><i data-tl></i></div><div class="small mute" data-ms style="text-align:center;margin-top:4px;min-height:1.4em">Mic off</div>
+ <div class="row" style="margin-top:10px;${o.embed?"display:none":""}"><button class="pri" data-go style="min-height:56px;flex:1;font-size:19px">Start tuner</button></div></div>`;
  const q=s=>el.querySelector(s),root=q(".tuner"),btns=[...el.querySelectorAll("[data-s]")],nd=q("[data-nd]");
  let un=[],lock=null,cur=-1,sm=0,h3=[],cand=-1,candN=0,lastGood=0,lastT=0,okT=0,isOk=false,tuned=new Set(),rmsH=[],pluckT=-9,pos=0,raf=0,on=false,shown=false;
  const mark=()=>btns.forEach((b,j)=>{b.classList.toggle("cur",j===cur);b.classList.toggle("done",tuned.has(j));b.classList.toggle("lock",j===lock)});
  const idleMsg=()=>!on?"Tap start, then pluck one string":lock===null?"Pluck a string":`Pluck the ${FULL[lock]} string`;
- function idle(){cur=-1;h3=[];cand=-1;candN=0;okT=0;isOk=false;shown=false;root.classList.remove("tin","live");q("[data-n]").textContent=lock!==null?NAMES[lock]:"\u00a0";q("[data-c]").innerHTML="&nbsp;";q("[data-cu]").textContent="";q("[data-m]").textContent=idleMsg();q("[data-hz]").textContent="";mark()}
+ function idle(){cur=-1;h3=[];cand=-1;candN=0;okT=0;isOk=false;shown=false;root.classList.remove("tin","live");q("[data-n]").textContent=lock!==null?NAMES[lock]:"–";q("[data-c]").innerHTML="&nbsp;";q("[data-cu]").textContent="";q("[data-m]").textContent=idleMsg();q("[data-hz]").textContent="";mark()}
  btns.forEach((b,i)=>b.onclick=()=>{lock=lock===i?null:i;q("[data-mode]").textContent=lock===null?"It finds the string you pluck. Tap a letter to stay on one string.":`Staying on string ${NUM[lock]} (${FULL[lock]}). Tap it again to go back to automatic.`;idle()});
  const cents=(f,i)=>1200*Math.log2(f/OPEN[i]);
  function place(f){if(lock!==null){let c=cents(f,lock);while(c>600)c-=1200;while(c<-600)c+=1200;return[lock,c]}
@@ -409,7 +435,7 @@ function tunerWidget(el,o){o=o||{};const NAMES=["E","A","D","G","B","E"],NUM=[6,
   else m="Listening · hearing sound, but no clear note yet. Pluck one string and let it ring.";
   pk*=0.5;el2.textContent=m+(on&&i.sr?` · ${Math.round(i.sr/1000)} kHz`:"");el2.style.color=warn?"var(--hot)":""}
  const paint=()=>{if(!on)return;const tgt=shown&&cur>=0?Math.max(-50,Math.min(50,sm)):0;pos+=(tgt-pos)*0.3;nd.style.left=(50+pos)+"%";q("[data-tl]").style.width=Math.min(100,Math.sqrt(lv)*140)+"%";lv*=0.9;micStatus();raf=requestAnimationFrame(paint)};
- const stop=()=>{if(!on)return;on=false;un.forEach(f=>f());un=[];cancelAnimationFrame(raf);q("[data-go]").textContent="🎙 Start tuner";q("[data-tl]").style.width="0";msT=0;micStatus();idle()};
+ const stop=()=>{if(!on)return;on=false;un.forEach(f=>f());un=[];cancelAnimationFrame(raf);q("[data-go]").textContent="Start tuner";q("[data-tl]").style.width="0";msT=0;micStatus();idle()};
  const begin=()=>{if(on)return;on=true;lvT=W();q("[data-go]").textContent="Stop tuner";idle();un.push(L.on_("pitch",onPitch),L.on_("level",onLevel));paint()};
  q("[data-go]").onclick=async()=>{if(on){stop();return}if(!(await micReady({noSetup:true})))return;begin()};
  /* the mic may already be on from earlier, but it may also have died while the phone slept: check it before trusting it */
@@ -420,11 +446,11 @@ function tunerWidget(el,o){o=o||{};const NAMES=["E","A","D","G","B","E"],NUM=[6,
 /* ---------- session planner ---------- */
 function songCfg(s,lvl,secI){const ps=pracSecs(s),sec=ps[secI%ps.length],key=lvKey(s.id,lvl),i=SONGS.indexOf(s);
  return{key,kick:`${s.t} · ${LEVELS[lvl].n}${ps.length>1?" · "+sec.n:""}`,title:levelName(s,lvl),capo:s.capo,bars:sec.bars,pats:levelPats(s,lvl,sec.bars),bpm:startBpm(s,lvl),cap:s.bpm,secs:60,cons:lvl===1?70:75,
-  line:lvl===1?"Strum once on each chord and let it ring. Use the time to get the next shape ready.":lvl===2?"Steady downs. Keep strumming through the changes, even if a chord arrives late.":s.tip,
+  line:lvl===1?"Strum once on each chord and let it ring. Use the time to get the next shape ready.":lvl===2?"Keep strumming through the changes, even if a chord arrives late.":s.tip,
   onPass:()=>{const was=S["u"+s.id+lvl];S["u"+s.id+lvl]=1;if(was)return"";const m=[];if(lvl===2&&SONGS[i+1])m.push(`Next up: ${SONGS[i+1].t}.`);if(lvl<3&&levelOpen(s,lvl+1))m.push(`Level ${lvl+1} of this song is now open.`);return m.join(" ")}}}
 function weakPair(s){const p=[...s.pairs].sort((a,b)=>best(a)-best(b))[0];if(p&&best(p)<GOAL)return p;const n=SONGS[SONGS.indexOf(s)+1];if(n){const q=[...n.pairs].sort((a,b)=>best(a)-best(b))[0];if(q&&best(q)<GOAL)return q}return null}
 function buildPlan(){if(!S.placed)return[
-  {k:"info",t:"Welcome",m:0,kick:"Day one",title:"Let's find your level",line:"Four short tests, about five minutes. I listen, then build your plan around what I hear.",cta:"Start"},
+  {k:"info",t:"Welcome",m:0,kick:"Day one",title:"Let's find your level",line:"Four short tests, about five minutes. Then I build your plan around what I hear.",cta:"Allow the mic and start",mic:1},
   {k:"loop",id:"pl1",t:"Strum test: down-ups",m:1,cfg:{key:"pl1",kick:"Test 1 of 4",title:"Down-ups on muted strings",line:"Lay your fretting hand flat across the strings so they only click. Strum down-up along with the pick.",pat:"pend",bpm:80,nb:8,muted:true,cons:80,fixed:true,oneTry:true}},
   {k:"loop",id:"pl2",need:"pl1",t:"Strum test: folk strum",m:1,cfg:{key:"pl2",kick:"Test 2 of 4",title:"The folk strum",line:"Still muted. Beat 3 is an air swing: the hand goes down but misses the strings.",pat:"folk",bpm:80,nb:8,muted:true,cons:75,fixed:true,oneTry:true}},
   {k:"changes",t:"Changes: D ⇄ A",m:1,pair:["D","A"],kick:"Test 3 of 4"},{k:"changes",t:"Changes: G ⇄ C",m:1,pair:["G","C"],kick:"Test 4 of 4"},{k:"placed",t:"Your plan",m:0}];
@@ -440,7 +466,7 @@ function buildPlan(){if(!S.placed)return[
 const planMin=p=>p.reduce((a,b)=>a+(b.m||0),0);
 function runBlock(el,b,done){
  if(b.k==="info")return infoBlock(el,b,done);if(b.k==="tune")return tuneBlock(el,b,done);if(b.k==="loop")return loopBlock(el,b.cfg,done);
- if(b.k==="warm"){const R=rung(b.rung);return loopBlock(el,{key:"rung:"+R.id,kick:"Warm-up",title:PAT[R.pat].n,line:"Muted strings, loose wrist. Follow the pick and keep the hand swinging.",pat:R.pat,muted:true,bpm:R.bpm,secs:45,cons:80,cap:130,skippable:true},done)}
+ if(b.k==="warm"){const R=rung(b.rung);return loopBlock(el,{key:"rung:"+R.id,kick:"Warm-up",title:PAT[R.pat].n,line:"Muted strings, loose wrist. Keep the hand swinging.",pat:R.pat,muted:true,bpm:R.bpm,secs:45,cons:80,cap:130,skippable:true},done)}
  if(b.k==="rung")return rungBlock(el,b,done);if(b.k==="doctor")return doctorBlock(el,b,done);if(b.k==="changes")return changesBlock(el,Object.assign({skippable:S.placed},b),done);
  if(b.k==="song"){const s=song(b.song);return loopBlock(el,Object.assign(songCfg(s,b.lvl,b.sec||0),{skippable:true}),done)}
  if(b.k==="placed")return placedBlock(el,b,done);done({skip:true})}
@@ -463,7 +489,7 @@ function session(){const ss=ensureSess();mode(true);scrollTo(0,0);
  if(ss.i>=ss.plan.length)return summary();const b=ss.plan[ss.i];
  runBlock(view,b,r=>{stopAll();const was=ss.res[ss.i],now=r.skip?"skip":r.pass===false?"miss":"pass";
   /* a pass earlier today stays a pass if a later retry goes worse */
-  ss.res[ss.i]=was==="pass"?"pass":was==="miss"&&now==="skip"?"miss":now;if(ss.ret!=null){ss.i=ss.ret;ss.ret=null}else ss.i++;save();session()})}
+  ss.res[ss.i]=was==="pass"?"pass":was==="miss"&&now==="skip"?"miss":now;if(ss.ret!=null){ss.i=ss.ret;ss.ret=null}else ss.i++;save();session()});enter()}
 /* Back: the exercise before this one in today's session (null outside a session or on the first one) */
 function backFn(){if(soloOn||!document.body.classList.contains("session"))return null;const ss=S.sess;if(!ss||ss.d!==today())return null;let j=Math.min(ss.i,ss.plan.length)-1;while(j>=0&&ss.res[j]==="na")j--;if(j<0)return null;
  return()=>{stopAll();ss.i=j;ss.ret=null;save();session()}}
@@ -472,10 +498,10 @@ function redo(j){const ss=S.sess;stopAll();ss.ret=ss.plan.length;ss.i=j;save();s
 function summary(){const ss=S.sess,real=ss.plan.map((b,i)=>[b,ss.res[i]]).filter(([b,r])=>r!=="na"&&b.k!=="info"&&b.k!=="placed"),ok=real.filter(([,r])=>r==="pass").length;
  if(ok>0)S.days[today()]={n:ok,of:real.length};ss.done=true;save();const nr=nextRung(),fs=focusSong(),miss=real.filter(([,r])=>r!=="pass");
  const good=real.filter(([b,r])=>r==="pass"&&(b.k==="rung"||b.k==="song")).map(([b])=>b.t.replace(/^New skill: /,""))[0];
- view.innerHTML=`<p class="kick">${streak()>1?`🔥 ${streak()} days in a row`:"Session finished"}</p><h1>${ok===real.length?"That's a full session":ok?`${ok} of ${real.length} done`:"Nothing passed today"}</h1>
+ view.innerHTML=`<div style="display:grid;grid-template-columns:minmax(0,1fr) 64px;gap:12px;align-items:center"><div><p class="kick">${streak()>1?`<span style="color:var(--hot)">${IC("flame")} ${streak()} days in a row</span>`:"Session finished"}</p><h1 style="margin-top:4px">${ok===real.length?"Full session done":ok?`${ok} of ${real.length} done`:"Nothing passed today"}</h1></div>${ringSVG(ok,real.length)}</div>
  <p class="line">${ok?`${good?`Today's win: ${esc(good)}. `:""}${miss.length?`Coming back tomorrow: ${esc([...new Set(miss.map(([b])=>b.t.replace(/: once more$/,"")))].slice(0,2).join(" and "))}.`:nr?`Tomorrow: ${esc(nr.t.toLowerCase())}.`:`Tomorrow: ${esc(fs.t)}, ${LEVELS[songGoal(fs)].n.toLowerCase()}.`}`:"That happens. A skipped block doesn't count as done, so today stays open. Even five minutes tomorrow keeps things moving."}</p>
- <div class="tiles">${real.map(([b,r])=>`<div class="tile ${r==="pass"?"done":"miss"}"><span class="ic">${r==="pass"?"✓":r==="skip"?"–":"○"}</span><span><b>${esc(b.t)}</b><span class="s">${r==="pass"?"done":r==="skip"?"skipped, comes back tomorrow":"not yet, comes back tomorrow"}</span></span><button class="small" data-redo="${ss.plan.indexOf(b)}" aria-label="Do ${esc(b.t)} again">${r==="pass"?"↻ Again":"Try now"}</button></div>`).join("")}</div>
- <p class="small mute" style="text-align:center">Want another go at something? Tap it. You come back here after.</p>`;
+ <div class="tiles">${real.map(([b,r])=>`<div class="tile ${r==="pass"?"done":"miss"}"><span class="ic">${r==="pass"?"✓":r==="skip"?"–":"○"}</span><span><b>${esc(b.t)}</b><span class="s">${r==="pass"?"done":r==="skip"?"skipped, comes back tomorrow":"not yet, comes back tomorrow"}</span></span><button class="small" data-redo="${ss.plan.indexOf(b)}" aria-label="Do ${esc(b.t)} again">${r==="pass"?"Again":"Try now"}</button></div>`).join("")}</div>
+ <p class="small mute" style="text-align:center">Another go at something? Tap it, then you come back here.</p>`;if(ok===real.length&&ok)setTimeout(()=>celebrate(true),250);
  view.querySelectorAll("[data-redo]").forEach(x=>x.onclick=()=>redo(+x.dataset.redo));
  speak(ok?"Good session. See you tomorrow.":"See you tomorrow.");setCTA("Done",()=>{location.hash="today"},{cls:"go"})}
 
@@ -485,16 +511,25 @@ function coachLine(){const days=Object.keys(S.days).sort(),last=days[days.length
  if(ss&&ss.done)return`Done for today${sk>1?`, ${sk} days in a row`:""}. Tomorrow: ${nr?nr.t.toLowerCase():fs.t+", "+LEVELS[songGoal(fs)].n.toLowerCase()}.`;
  const gap=last?Math.round((new Date(today())-new Date(last))/864e5):0;const focus=nr?`Today's new skill: ${nr.t.toLowerCase()}.`:`Today we push ${fs.t}.`;
  if(gap>2)return`It's been ${gap} days. No drama: we ease back in with the warm-up. ${focus}`;if(sk>1)return`Day ${sk+1} in a row if you play today. ${focus}`;return focus}
+function ringSVG(done,of,label){const R=27,C=2*Math.PI*R,f=of?Math.min(1,done/of):0;return`<svg class="ring" viewBox="0 0 64 64" role="img" aria-label="${done} of ${of} done"><circle class="bg" cx="32" cy="32" r="${R}"/><circle class="fg" cx="32" cy="32" r="${R}" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C*(1-f)).toFixed(1)}" transform="rotate(-90 32 32)"/><text x="32" y="38" text-anchor="middle">${esc(label!=null?label:done+"/"+of)}</text></svg>`}
+/* Today: one session card with one Start button; extras below as small rows, each with its own button */
+function todayHead(){const nr=nextRung(),fs=focusSong(),ss=S.sess&&S.sess.d===today()?S.sess:null;
+ if(!S.placed)return["Let's find your level","Four short tests, about five minutes. Then I build your plan."];
+ if(ss&&ss.done)return["Done for today",`Tomorrow: ${nr?nr.t.toLowerCase():fs.t}.`];
+ const days=Object.keys(S.days).sort(),last=days[days.length-1],gap=last?Math.round((new Date(today())-new Date(last))/864e5):0,sk=streak();
+ return[nr?`New today: ${nr.t.toLowerCase()}`:`Today: ${fs.t}`,gap>2?`It's been ${gap} days. We ease back in.`:sk>1?`Play today for day ${sk+1} in a row.`:"Tune, warm up, learn one new thing, play a song."]}
 function todayView(){nav("today");mode(false);const ss=S.sess&&S.sess.d===today()?S.sess:null,plan=ss?ss.plan:buildPlan(),sk=streak(),prog=ss&&ss.i>0&&!ss.done,ms=missingStars();
- view.innerHTML=`<div class="row sp"><span class="kick">${new Date().toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"})}</span>${sk?`<span class="chip">🔥 ${sk} day${sk>1?"s":""}</span>`:""}</div>
- <h1 style="margin-top:6px">${esc(coachLine())}</h1>
- <div class="tiles">${plan.filter(b=>b.k!=="info"&&b.k!=="placed").map(b=>{const r=ss?ss.res[ss.plan.indexOf(b)]:null;return `<div class="tile ${r==="pass"?"done":r&&r!=="na"?"miss":""}"><span class="ic">${r==="pass"?"✓":r==="skip"?"–":""}</span><span><b>${esc(b.t)}</b></span><span class="s small mute">${b.m?b.m+" min":""}</span></div>`}).join("")}</div>
+ const real=plan.map((b,i)=>[b,ss?ss.res[i]:null,i]).filter(([b,r])=>b.k!=="info"&&b.k!=="placed"&&r!=="na"),done=real.filter(([,r])=>r==="pass").length,[h1,sub]=todayHead();
+ view.innerHTML=`<div class="hello"><span class="kick">${new Date().toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"})}</span>${sk?`<span class="chip" style="color:var(--hot)">${IC("flame")} ${sk} day${sk>1?"s":""}</span>`:""}</div>
+ <h1>${esc(h1)}</h1><p class="line" style="margin-bottom:4px">${esc(sub)}</p>
+ <section class="hero" aria-label="Today's practice"><div class="hd"><div><h2>${!S.placed?"Level test":ss&&ss.done?"Today's practice ✓":"Today's practice"}</h2><p class="sub">${real.length} steps · about ${Math.max(5,planMin(plan))} min</p></div>${ringSVG(done,real.length)}</div>
+ <div class="steps">${real.map(([b,r,i])=>{const now=ss&&!ss.done&&i===ss.i;return`<div class="st ${r==="pass"?"done":r==="skip"||r==="miss"?"miss":now?"now":""}"><span class="ic">${r==="pass"?"✓":r==="skip"?"–":r==="miss"?"!":""}</span><span>${esc(b.t)}</span><em>${b.m?b.m+" min":""}</em></div>`}).join("")}</div></section>
  ${window.GLM?GLM.todayCard():""}
- ${ms.length?`<div class="card" style="margin-top:12px"><h3>Missing stars</h3><p class="small mute" style="margin:2px 0 0">Your weakest parts in songs you've played. Practise one, then Play the song to win the stars.</p><div class="smap">${ms.map((m,k)=>`<div class="pr2"><span><b>${esc(m.s.t)}</b><br><span class="small">${esc(m.n)}</span></span><span class="small">${m.b<0?`<span class="mute">not played</span>`:`<span class="stars">${starTxt(stars(m.b))}</span> ${m.b}%`}</span><button data-ms="${k}" aria-label="Practise ${esc(m.n)}">⟳</button></div>`).join("")}</div></div>`:""}
- <div class="row" style="justify-content:center"><a class="link" href="#path">Your path</a><button class="link" id="askc">Ask your coach</button></div>`;
+ ${ms.length?`<h2 class="sect">Missing stars</h2>${ms.map((m,k)=>ms.findIndex(x=>x.s===m.s)!==k?"":`<div class="mini">${cover(m.s)}<span><b>${esc(m.s.t)}</b><span class="s">${esc(m.n)} · ${m.b<0?"not played yet":`<span class="stars">${starTxt(stars(m.b))}</span> ${m.b}%`}</span></span><button data-ms="${k}" aria-label="Practise ${esc(m.n)} of ${esc(m.s.t)}">Practise</button></div>`).join("")}`:""}
+ <div class="links"><a href="#path">${IC("map")} Your path</a><button id="askc">${IC("chat")} Ask coach</button></div>`;
  $("#askc").onclick=()=>askSheet("today's plan");if(window.GLM)GLM.wireToday(view,()=>back("today"));
  view.querySelectorAll("[data-ms]").forEach(b=>b.onclick=()=>{const m=ms[+b.dataset.ms],lv=(S.paLvl&&S.paLvl[m.s.id])||songGoal(m.s);solo(el=>playBlock(el,m.s,{lvl:lv,loop:m.i,mode:"practice",wait:false},()=>back("today")))});
- setCTA(ss&&ss.done?"Play another session":prog?"Continue session":`Start · about ${Math.max(5,planMin(plan))} min`,()=>{if(ss&&ss.done)ensureSess(true);else ensureSess();location.hash="session"})}
+ setCTA(ss&&ss.done?"Practise again":prog?"Continue":!S.placed?"Start the test":"Start",()=>{if(ss&&ss.done)ensureSess(true);else ensureSess();location.hash="session"})}
 function pathView(){nav("today");mode(false);setCTA(null);const nr=nextRung();
  view.innerHTML=`<a class="link" href="#today">← Today</a><h1>Your path</h1><h2 style="margin-top:14px">Strumming ladder</h2><div class="path">${RUNGS.map(r=>`<div class="pr ${S.rung[r.id]?"done":r===nr?"cur":""}"><span class="ck">${S.rung[r.id]?"✓":""}</span><span><b>${esc(r.t)}</b><br><span class="small mute">${esc(PAT[r.pat].say)}</span></span></div>`).join("")}</div>
  <h2 style="margin-top:14px">Songs</h2><div class="path">${SONGS.map((s,i)=>`<div class="pr ${lvPass(s.id,3)?"done":songOpen(i)?"cur":""}"><span class="ck">${lvPass(s.id,3)?"✓":songOpen(i)?"":"🔒"}</span><span><b>${esc(s.t)}</b><br><span class="lv3">${[1,2,3].map(l=>`<i class="${lvPass(s.id,l)?"on":""}"></i>`).join("")}</span></span></div>`).join("")}</div>
@@ -507,13 +542,13 @@ function pathView(){nav("today");mode(false);setCTA(null);const nr=nextRung();
    chord until he strums) and Play (the whole song, scored; only Play saves stars and unlocks songs).
    The mic marks every strum as it lands, each part gets its own mark, and the end shows a score. */
 const SPEED_MIN=50,SPEED_MAX=100;
-const CLKL={all:"🔔 Click: every beat",alt:"🔔 Click: every other bar",off:"🔕 Click: off"},FDL=["Lane: everything","Lane: chord names only","Lane: part names only"];
+const SNDL={click:"Click",guitar:"Click + guitar",band:"Band"};const CLKL={all:"Click: every beat",alt:"Click: every other bar",off:"Click: off"},FDL=["Lane: everything","Lane: chord names only","Lane: part names only"];
 const pa=id=>{S.pa=S.pa||{};return S.pa[id]||(S.pa[id]={best:{},runs:0})};
 const pracSecs=s=>{const seen=new Set();return s.secs.filter(x=>!x.inst).concat(s.secs.filter(x=>x.inst)).filter(x=>{const k=JSON.stringify(x.bars);if(seen.has(k))return false;seen.add(k);return true})};
 function songTimeline(s){const txt=(S.sheets||{})[s.id]||s.sheet;let sh=null;if(txt&&!s.inst){try{sh=GLS.prepare(s,txt)}catch(e){sh=null}}
  let tl=GLS.buildTimeline(s,sh);if(!tl.bars.length)tl=GLS.buildTimeline(s,null);tl.sheet=sh;return tl}
 const stars=p=>p>=92?3:p>=80?2:p>=60?1:0;
-const starTxt=n=>"★★★".slice(0,n)+"☆☆☆".slice(0,3-n);
+const starTxt=n=>"★★★".slice(0,n)+(n<3?`<i class="s0">${"★★★".slice(0,3-n)}</i>`:"");
 const HUE={};const hueOf=c=>{if(HUE[c]==null){const base=bare0(c);let h=0;for(const ch of base)h=(h*31+ch.charCodeAt(0))%360;HUE[c]=h}return HUE[c]};
 const bare0=c=>String(c).replace(/\s*\(.*\)$/,"");
 
@@ -533,26 +568,51 @@ function courseSteps(s,lvl,back){const tl=songTimeline(s),c=crs(s.id,lvl),parts=
 function missingStars(){const out=[];SONGS.forEach(s=>{const p=pa(s.id);if(!p.runs)return;let tl;try{tl=songTimeline(s)}catch(e){return}
  uniqParts(tl).forEach(([nm,i])=>{const b=p.best[nm];if(b==null||b<80)out.push({s,i,n:tl.secs[i].n,b:b==null?-1:b})})});return out.sort((a,b)=>(a.b<0?999:a.b)-(b.b<0?999:b.b)).slice(0,3)}
 
-function songsView(){nav("songs");mode(false);setCTA(null);const f=focusSong();
- view.innerHTML=`<h1>Your songs</h1><p class="line">Play any song from start to finish. The chords come to you in time, with your own lyrics underneath.</p>${window.GLM?`<a class="card song" href="#jam" style="margin:10px 0"><span><b>🎸 Jam</b><br><span class="small mute">A band loops the chords. Play anything. No score.</span></span><span class="mute">▶</span></a>`:""}<div class="songs">${SONGS.map((s,i)=>{const p=pa(s.id),bs=Object.values(p.best||{}),avg=bs.length?Math.round(bs.reduce((a,b)=>a+b,0)/bs.length):null;
-  return `<a class="card song" href="#song-${s.id}"><span><b>${esc(s.t)}</b>${s===f?` <span class="chip" style="border-color:var(--hot)">Next up</span>`:""}<br><span class="small mute">${esc(s.a)}${s.capo?" · capo "+s.capo:""} · ${s.chords.length} chords${(S.sheets||{})[s.id]?" · 🎤 your lyrics":s.sheet?" · 🎤 lyrics included":s.inst?" · no singing":""}${window.GLM&&GLM.learned(s.id)?" · 🧠 by heart":""}</span></span><span class="small" style="text-align:right">${avg!=null?`<span class="stars">${starTxt(stars(avg))}</span><br><span class="mute">${avg}%</span>`:`<span class="mute">▶</span>`}</span></a>`}).join("")}</div>`}
+function songsView(){nav("songs");mode(false);setCTA(null);const f=focusSong(),fi=SONGS.indexOf(f);
+ const avgOf=s=>{const bs=Object.values(pa(s.id).best||{});return bs.length?Math.round(bs.reduce((a,b)=>a+b,0)/bs.length):null};
+ const lv=S.paLvl&&S.paLvl[f.id]||songGoal(f),st=courseSteps(f,lv,()=>back("songs"));if(window.GLM)st.push({done:GLM.learned(f.id)});const dn=st.filter(x=>x.done).length,nx=st.find(x=>!x.done&&x.t);
+ const meta=s=>[s.a,s.capo?"capo "+s.capo:"",s.chords.length+" chords"].filter(Boolean).join(" · ");
+ view.innerHTML=`<h1>Songs</h1>
+ <a class="feat" href="#song-${f.id}" aria-label="Up next: ${esc(f.t)}"><span class="kick" style="color:var(--hot)">Up next</span><div class="hd">${cover(f)}<div><h2>${esc(f.t)}</h2><p class="small mute" style="margin-top:2px">${esc(meta(f))}</p></div></div>
+ <div><div class="row sp small" style="margin-bottom:6px"><span>${nx?esc("Next: "+nx.t):"Course done"}</span><span class="mute">${dn} of ${st.length} steps</span></div><div class="bar2"><i style="width:${Math.round(100*dn/st.length)}%"></i></div></div></a>
+ ${window.GLM?`<a class="song" href="#jam"><span class="cov" style="background:var(--s2);color:var(--hot)">${IC("jam")}</span><span><b>Jam</b><span class="s">A band plays. You play anything. No score.</span></span><span class="mute">${IC("chev")}</span></a>`:""}
+ <h2 class="sect">Library</h2><div class="songs">${SONGS.map((s,i)=>{if(s===f)return"";const avg=avgOf(s),heart=window.GLM&&GLM.learned(s.id);
+  return`<a class="song" href="#song-${s.id}">${cover(s)}<span><b>${esc(s.t)}</b><span class="s">${esc(meta(s))}${(S.sheets||{})[s.id]||s.sheet?" · lyrics":s.inst?" · instrumental":""}</span></span><span class="small" style="text-align:right">${heart?`<span title="Learned by heart" style="color:var(--late)">${IC("brain")}</span> `:""}${avg!=null?`<span class="stars">${starTxt(stars(avg))}</span>`:`<span class="mute">${IC("chev")}</span>`}</span></a>`}).join("")}</div>`}
 
 let curSong=null;
+const songTab={};
 function songView(id){nav("songs");mode(false);const s=song(id);if(!s)return songsView();curSong=id;const tl=songTimeline(s),p=pa(s.id),lv=S.paLvl&&S.paLvl[id]||songGoal(s);
  const toSong=()=>back("song-"+id),steps=courseSteps(s,lv,toSong);if(window.GLM)steps.push(GLM.courseStep(s,()=>solo(el=>GLM.memStep(el,s,toSong))));const nx=steps.findIndex(x=>!x.done);
- const lvlBtns=[1,2,3].map(l=>{const open=levelOpen(s,l);return`<button data-l="${l}" class="${l===lv?"on":""}" ${open?"":"disabled"} title="${open?"":esc("Opens when you pass “"+rung(l===2?"r1":s.need).t+"” on the strumming ladder")}">${l}<small>${esc(levelName(s,l))}</small></button>`}).join("");
- view.innerHTML=`<a class="link" href="#songs">← Songs</a><h1>${esc(s.t)}</h1><p class="line">${esc(s.a)}${s.capo?` · <b>capo ${s.capo}</b>`:""} · about ${s.bpm} BPM${s.simple?" · simplified chart":""}</p>
- <div class="card"><h3>Level</h3><div class="lvsel">${lvlBtns}</div>${[2,3].filter(l=>!levelOpen(s,l)).map(l=>`<p class="small mute">Level ${l} opens when you pass “${esc(rung(l===2?"r1":s.need).t)}” on the strumming ladder (Today).</p>`).join("")}</div>
- <div class="card" style="margin-top:12px"><h3>Learn it step by step <span class="small mute">· level ${lv}</span></h3><div class="smap">${steps.map((x,i)=>`<div class="pr2 ${x.done?"done":""}"><span><b>${x.done?"✓ ":i===nx?"→ ":""}${i+1}. ${esc(x.t)}</b><br><span class="small mute">${esc(x.d)}</span></span><span></span><button data-cs="${i}" aria-label="${esc(x.t)}">${x.done?"↻":"▶"}</button></div>`).join("")}</div>
- ${nx<0?`<p class="small" style="margin:6px 0 0">All ${steps.length} steps done at this level.${lv<3&&levelOpen(s,lv+1)?` Level ${lv+1} is open: pick it above.`:lv<3?` Level ${lv+1} opens when you pass “${esc(rung(lv===1?"r1":s.need).t)}” on the strumming ladder.`:""}</p>`:""}</div>
- <h3 style="margin-top:16px">The song</h3><div class="row" style="margin:6px 0"><button data-pw>⏸ Walk through (waits for you)</button><button data-pm>⟳ Practise with the beat</button></div><p class="small mute">Practice doesn't change your saved stars; Play does. Tap ⟳ to practise one part. ${tl.fromSheet?"Parts come from your lyrics sheet.":""}</p>
- <div class="smap">${tl.secs.map((x,i)=>{const b=p.best[x.sec];const cyc=[...new Set(tl.bars.slice(x.start,x.end).map(b=>b.chords.join("/")))];return`<div class="pr2"><span><b>${esc(x.n)}</b> <span class="small mute">${x.end-x.start} bars</span><br><span class="small">${cyc.slice(0,6).map(esc).join(" · ")}</span></span><span class="small">${b!=null?`<span class="stars">${starTxt(stars(b))}</span>`:""}</span><button data-loop="${i}" aria-label="Loop ${esc(x.n)}">⟳</button></div>`}).join("")}</div>
- <h3 style="margin-top:16px">Chords</h3><p class="small mute">Tap one to check it string by string.</p><div class="chords" style="margin-top:8px">${s.chords.map(c=>`<button data-c="${esc(c)}">${chordSVG(c,84,null)}<span>${esc(c)}${S.chords[c]?" ✓":""}</span></button>`).join("")}</div>
- ${window.GLM?GLM.songCards(s,tl):""}
- ${s.inst?`<p class="small mute" style="margin-top:16px">No singing in this one, so there are no lyrics to add.</p>`:`<h3 style="margin-top:16px">Your lyrics</h3><div data-sheet style="margin-top:8px"></div>`}
- <details class="lim" style="margin-top:16px"><summary>Short loops (the old practice mode)</summary><div class="lvb">${[1,2,3].map(l=>{const open=levelOpen(s,l),st=S.lv[lvKey(s.id,l)];return `<button data-ol="${l}" ${open?"":"disabled"}><span style="color:var(--ink);font-weight:600;font-size:17px">${LEVELS[l].n}: ${esc(levelName(s,l))}<span>${open?(st?`${st.bpm} BPM${st.pass?" · passed":""}`:`starts at ${startBpm(s,l)} BPM`):"locked"}</span></span><b>${st&&st.pass?"✓":open?"▶":"🔒"}</b></button>`}).join("")}</div></details>
- <p class="small mute" style="margin-top:14px">Hear the original: <a href="https://open.spotify.com/search/${encodeURIComponent(s.t+" "+s.a)}" target="_blank" rel="noopener">Spotify</a> · <a href="https://www.youtube.com/results?search_query=${encodeURIComponent(s.t+" "+s.a)}" target="_blank" rel="noopener">YouTube</a></p>`;
- if(!s.inst)sheetCard(view.querySelector("[data-sheet]"),s);if(window.GLM)GLM.wireSongCards(view,s,toSong);
+ const tab=songTab[id]||"learn",bs=Object.values(p.best||{}),avg=bs.length?Math.round(bs.reduce((a,b)=>a+b,0)/bs.length):null;
+ const lvlBtns=[1,2,3].map(l=>{const open=levelOpen(s,l);return`<button data-l="${l}" class="${l===lv?"on":""}" ${open?"":"disabled"} aria-pressed="${l===lv}">${open?l:IC("lock")}<small>${esc(levelName(s,l))}</small></button>`}).join("");
+ const locked=[2,3].filter(l=>!levelOpen(s,l));
+ view.innerHTML=`<a class="link" href="#songs" style="margin-left:-8px">${IC("back")} Songs</a>
+ <div class="shero">${cover(s,true)}<div><h1>${esc(s.t)}</h1><p class="s">${esc(s.a)}${s.capo?` · <b style="color:var(--ink)">capo ${s.capo}</b>`:""} · ${s.bpm} BPM</p>${avg!=null?`<p class="small" style="margin-top:4px"><span class="stars">${starTxt(stars(avg))}</span> <span class="mute">${avg}% on time</span></p>`:""}</div></div>
+ <div class="seg2" role="tablist">${[["learn","Learn"],["parts","Parts"],["chords","Chords"],["about","About"]].map(([k,n])=>`<button role="tab" data-tab="${k}" class="${k===tab?"on":""}" aria-selected="${k===tab}">${n}</button>`).join("")}</div>
+ <section data-pane="learn" ${tab==="learn"?"":"hidden"}>
+  <p class="kick">Level</p><div class="lvsel">${lvlBtns}</div>${locked.length?`<p class="small mute" style="margin-top:6px">Level ${locked[0]} opens when you pass “${esc(rung(locked[0]===2?"r1":s.need).t)}” on Today's strumming ladder.</p>`:""}
+  <div class="steps card" style="margin-top:14px;padding:6px 14px">${steps.map((x,i)=>`<div class="st ${x.done?"done":i===nx?"now":""}" style="grid-template-columns:26px minmax(0,1fr) auto;padding:8px 0;${i?"border-top:1px solid var(--line)":""}"><span class="ic">${x.done?"✓":i+1}</span><span><b style="font-weight:600;display:block;color:var(--ink)">${esc(x.t)}</b><span class="small mute">${esc(x.d)}</span></span><button data-cs="${i}" aria-label="${esc(x.t)}" style="min-width:44px;padding:0;border-radius:50%">${x.done?IC("loop"):IC("play")}</button></div>`).join("")}</div>
+  ${nx<0?`<p class="small" style="margin:10px 0 0">All ${steps.length} steps done at level ${lv}.${lv<3&&levelOpen(s,lv+1)?` Level ${lv+1} is open above.`:""}</p>`:""}
+ </section>
+ <section data-pane="parts" ${tab==="parts"?"":"hidden"}>
+  <div class="row" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button data-pw>${IC("ear")} Walk through</button><button data-pm>${IC("metro")} With the beat</button></div>
+  <p class="small mute" style="margin:8px 0 4px">Walk through waits for you at each chord. Practice never changes your stars; Play does.${tl.fromSheet?" Parts come from your lyrics.":""}</p>
+  <div class="smap">${tl.secs.map((x,i)=>{const b=p.best[x.sec];const cyc=[...new Set(tl.bars.slice(x.start,x.end).map(b=>b.chords.join("/")))];return`<div class="pr2"><span><b>${esc(x.n)}</b> <span class="small mute">${x.end-x.start} bars</span><br><span class="small mute">${cyc.slice(0,6).map(esc).join(" · ")}</span></span><span class="small">${b!=null?`<span class="stars">${starTxt(stars(b))}</span>`:""}</span><button data-loop="${i}" aria-label="Practise ${esc(x.n)}">${IC("loop")}</button></div>`}).join("")}</div>
+  <details class="more"><summary>Short strum loops by level</summary><div class="lvb">${[1,2,3].map(l=>{const open=levelOpen(s,l),st=S.lv[lvKey(s.id,l)];return `<button data-ol="${l}" ${open?"":"disabled"}><span style="color:var(--ink);font-weight:600;font-size:16px">${LEVELS[l].n}: ${esc(levelName(s,l))}<span>${open?(st?`${st.bpm} BPM${st.pass?" · passed":""}`:`starts at ${startBpm(s,l)} BPM`):"locked"}</span></span><b>${st&&st.pass?IC("check"):open?IC("play"):IC("lock")}</b></button>`}).join("")}</div></details>
+ </section>
+ <section data-pane="chords" ${tab==="chords"?"":"hidden"}>
+  <p class="small mute" style="margin-bottom:8px">Tap a chord to check it string by string.</p><div class="chords">${s.chords.map(c=>`<button data-c="${esc(c)}">${chordSVG(c,84,null)}<span style="font:800 17px var(--hd)">${esc(c)}${S.chords[c]?` <span class="ok">✓</span>`:""}</span></button>`).join("")}</div>
+  <div data-chg></div>
+ </section>
+ <section data-pane="about" ${tab==="about"?"":"hidden"}>
+  <div data-why></div>
+  ${s.inst?`<p class="small mute" style="margin-top:14px">No singing in this one, so there are no lyrics to add.</p>`:`<h2 class="sect">Your lyrics</h2><div data-sheet></div>`}
+  <p class="small mute" style="margin-top:14px">Hear the original: <a href="https://open.spotify.com/search/${encodeURIComponent(s.t+" "+s.a)}" target="_blank" rel="noopener">Spotify</a> · <a href="https://www.youtube.com/results?search_query=${encodeURIComponent(s.t+" "+s.a)}" target="_blank" rel="noopener">YouTube</a></p>
+ </section>`;
+ if(window.GLM){const tmp=document.createElement("div");tmp.innerHTML=GLM.songCards(s,tl);const w=tmp.querySelector("[data-why]"),c=tmp.querySelector("[data-chg]");
+  if(w){w.open=true;w.className="more";w.style.marginTop="0";view.querySelector("div[data-why]").replaceWith(w)}if(c){c.className="more";view.querySelector("div[data-chg]").replaceWith(c)}GLM.wireSongCards(view,s,toSong)}
+ if(!s.inst)sheetCard(view.querySelector("[data-sheet]"),s);
+ view.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{songTab[id]=b.dataset.tab;view.querySelectorAll("[data-tab]").forEach(x=>{x.classList.toggle("on",x===b);x.setAttribute("aria-selected",x===b)});view.querySelectorAll("[data-pane]").forEach(x=>x.hidden=x.dataset.pane!==b.dataset.tab);enter(view.querySelector(`[data-pane="${b.dataset.tab}"]`))});
  const setL=l=>{S.paLvl=S.paLvl||{};S.paLvl[id]=l;save();songView(id)};
  view.querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>setL(+b.dataset.l));
  view.querySelectorAll("[data-loop]").forEach(b=>b.onclick=()=>solo(el=>playBlock(el,s,{lvl:lv,loop:+b.dataset.loop,mode:"practice",wait:false},toSong)));
@@ -562,7 +622,7 @@ function songView(id){nav("songs");mode(false);const s=song(id);if(!s)return son
  view.querySelectorAll("[data-ol]").forEach(b=>b.onclick=()=>solo(el=>loopBlock(el,songCfg(s,+b.dataset.ol,0),()=>back("song-"+id))));
  view.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>solo(el=>doctorBlock(el,{chord:b.dataset.c},()=>back("song-"+id))));
  const playIt=()=>solo(el=>playBlock(el,s,{lvl:lv,mode:"play"},toSong));
- if(nx>=0)setCTA(`▶ Step ${nx+1}: ${steps[nx].t}`,steps[nx].run,{sec:"Play the whole song (scored)",secFn:playIt});else setCTA("▶ Play the song (scored)",playIt)}
+ if(nx>=0)setCTA(`${nx?"Continue":"Start"}: ${steps[nx].t}`,steps[nx].run,{sec:"Play the whole song",secFn:playIt});else setCTA("Play the song",playIt)}
 
 /* ---------- your lyrics: paste once, see what the app understood ---------- */
 function sheetCard(el,s){const own=(S.sheets||{})[s.id]||"",txt=own||s.sheet||"";const find=`https://www.ultimate-guitar.com/search.php?search_type=title&value=${encodeURIComponent(s.t+" "+s.a)}`;
@@ -608,30 +668,34 @@ function playBlock(el,s,o,done){const tl=songTimeline(s);let lvl=o.lvl||1;if(!le
   return{a,b,bars,pats,N:bars.length,ev,ti,lis:lz}}
  let B=build();
  const q=k=>el.querySelector(k);
- function ui(){lastNow=lastNext=lastLyr="";drawn=-99;el.innerHTML=`<p class="kick">${play?"Play · scored":wait?"Practice · waits for you":"Practice"} · ${esc(s.t)}${s.capo?` · capo ${s.capo}`:""} · Level ${lvl}: ${esc(levelName(s,lvl))}</p>
-  <div class="parts" data-parts>${tl.secs.map((x,i)=>`<button data-p="${i}" style="flex:${x.end-x.start}" class="${loopI===i?"loop":""}" aria-label="Loop ${esc(x.n)}"><i data-pf="${i}"></i><span>${esc(tl.secs.length>5?x.n.replace(/^Verse\s*/,"V").replace(/^Chorus\s*/,"Ch").replace(/^Pre-chorus/,"Pre").replace(/^Instrumental/,"Inst"):x.n)}</span></button>`).join("")}</div>
-  <div class="row sp small" style="margin:4px 0 8px"><span data-where class="mute"></span>${loopI!=null?`<button class="chip" data-unloop>⟳ ${esc(tl.secs[loopI].n)} ✕</button>`:`<span class="mute">${play?"Whole song, scored":"Tap a part to loop it"}</span>`}</div>
-  <div class="nn"><div class="cur"><div class="cname" data-now>${esc(B.bars[0].chords[0])}</div><div data-nd>${chordSVG(B.bars[0].chords[0],84)}</div></div><div class="nx"><div class="small mute" data-in>Next</div><div data-xd></div><div class="small" data-xn></div><div class="small mute" data-xh></div></div></div>
+ function ui(){lastNow=lastNext=lastLyr="";drawn=-99;const tot=tl.bars.length,PW=Math.min(528,innerWidth-32);el.innerHTML=`<div class="row sp" style="align-items:flex-start;flex-wrap:nowrap"><div><p class="kick">${play?"Play · scored":wait?"Practice · waits for you":"Practice"} · level ${lvl}</p><h2 style="font-size:21px;margin-top:2px">${esc(s.t)}${s.capo?` <span class="chip" style="vertical-align:3px">capo ${s.capo}</span>`:""}</h2></div><span class="small mute" data-where style="text-align:right;white-space:nowrap;padding-top:2px"></span></div>
+  <div class="parts" data-parts>${tl.secs.map((x,i)=>{const w=(x.end-x.start)/tot*PW;return`<button data-p="${i}" style="flex:${x.end-x.start}" class="${loopI===i?"loop":""}" aria-label="${play?"":"Loop "}${esc(x.n)}"><i data-pf="${i}"></i><span>${w>=46?esc(x.n.replace(/^Instrumental/,"Inst.").replace(/^Pre-chorus/,"Pre")):""}</span></button>`}).join("")}</div>
+  ${loopI!=null?`<div class="row" style="margin-top:8px"><button class="chip" data-unloop>${IC("loop")} Looping ${esc(tl.secs[loopI].n)} ${IC("close")}</button></div>`:""}
+  <div class="nn"><div class="cur"><div class="cname" data-now>${esc(B.bars[0].chords[0])}</div><div data-nd>${chordSVG(B.bars[0].chords[0],84)}</div></div><div class="nx"><div class="small mute" data-in>Next</div><div data-xd></div><div data-xn></div><div class="small mute" data-xh></div></div></div>
   <div class="lane" data-lane><div class="track" data-tr></div><div class="ph"></div><div class="cnt" data-cnt></div></div>
-  <div class="lyr" data-lyr>${tl.lines.length?"":s.inst?"":`<p class="small mute">Add your lyrics on the song page and they'll show here, in time.</p>`}</div>
+  <div class="lyr" data-lyr></div>
   <div class="cue" data-cue></div><div data-mt></div>
-  <div class="ctl" ${wait?'style="display:none"':""}><span class="row"><button data-sp="-5" aria-label="Slower">−</button><b data-pct>${pct}%</b><button data-sp="5" aria-label="Faster">+</button><span class="small mute" data-bpm>${bpm()} BPM</span></span>
-   <button data-snd>${{click:"🔔 Click",guitar:"🎸 Click + guitar",band:"🥁 Band"}[sound]}</button></div>
-  ${play?"":`<div class="ctl" style="justify-content:center"><button data-wt class="${wait?"on":""}">${wait?"⏸ Waits for you at each chord":"▶ Keeps time with the beat"} <span class="small" style="opacity:.75">· switch</span></button></div>`}
-  ${wait?"":`<div class="ctl mus"><button data-clk ${sound==="band"?"disabled":""}>${CLKL[clickM]}</button>${mem?`<span class="chip">Memory step ${mem}: ${esc(GLM.STEPS[mem].t)}</span>`:play?"":`<button data-fd>${FDL[fade]}${loopI!=null&&S.paFadeAuto!==false?" · fades as you get it":""}</button><button data-lis class="${listenM?"on":""}">👂 Listen, then play</button>`}${fade>=2||mem>=3?`<button data-peek>👁 Peek${mem>=3?` (${peeks}/2)`:""}</button>`:""}</div>`}
-  <p class="small mute" data-sndnote style="text-align:center"></p>`;
+  <details class="more" data-set><summary><span>${IC("gear")} Settings <span class="small mute" data-sum></span></span></summary>
+  <div class="ctl" ${wait?'style="display:none"':""}><span class="row"><button data-sp="-5" aria-label="Slower">${IC("minus")}</button><b data-pct>${pct}%</b><button data-sp="5" aria-label="Faster">${IC("plus")}</button><span class="small mute" data-bpm>${bpm()} BPM</span></span>
+   <button data-snd>${SNDL[sound]}</button></div>
+  ${play?"":`<div class="ctl"><button data-wt class="${wait?"on":""}" style="flex:1">${wait?"Waits for you at each chord":"Keeps time with the beat"}</button></div>`}
+  ${wait?"":`<div class="ctl mus"><button data-clk ${sound==="band"?"disabled":""}>${CLKL[clickM]}</button>${mem?`<span class="chip">Memory step ${mem}: ${esc(GLM.STEPS[mem].t)}</span>`:play?"":`<button data-fd>${FDL[fade]}${loopI!=null&&S.paFadeAuto!==false?" · fades as you get it":""}</button><button data-lis class="${listenM?"on":""}">${IC("ear")} Listen, then play</button>`}</div>`}
+  <p class="small mute" data-sndnote style="text-align:center;margin-top:8px"></p></details>
+  ${fade>=2||mem>=3?`<div class="ctl" style="justify-content:center"><button data-peek>${IC("eye")} Peek${mem>=3?` (${peeks}/2)`:""}</button></div>`:""}`;
+  const sum=q("[data-sum]");if(sum)sum.textContent=`· ${wait?"":pct+"% · "}${SNDL[sound]}`;
+  if(!tl.lines.length&&!s.inst&&!play&&!mem){q("[data-lyr]").innerHTML=`<p class="small mute">No lyrics yet. Add them under About on the song page.</p>`}
   const ck=q("[data-clk]");if(ck)ck.onclick=()=>{clickM={all:"alt",alt:"off",off:"all"}[clickM];S.paClick=clickM;save();ck.textContent=CLKL[clickM];if(running)restart()};
   const fd=q("[data-fd]");if(fd)fd.onclick=()=>{fade0=fade=(fade+1)%3;restart()};
   const lb=q("[data-lis]");if(lb)lb.onclick=()=>{listenM=!listenM;restart()};
-  const pk=q("[data-peek]");if(pk)pk.onclick=()=>{if(el.classList.contains("peek"))return;peeks++;el.classList.add("peek");if(mem>=3)pk.textContent=`👁 Peek (${peeks}/2)`;setTimeout(()=>el.classList.remove("peek"),2500)};
+  const pk=q("[data-peek]");if(pk)pk.onclick=()=>{if(el.classList.contains("peek"))return;peeks++;el.classList.add("peek");if(mem>=3)pk.innerHTML=IC("eye")+` Peek (${peeks}/2)`;setTimeout(()=>el.classList.remove("peek"),2500)};
   q("[data-parts]").querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{if(play){toast("Looping a part is in Practice. Play runs the whole song for a score.");return}const i=+b.dataset.p;loopI=loopI===i?null:i;restart()});
   const wt=q("[data-wt]");if(wt)wt.onclick=()=>{wait=!wait;S.paWait=wait;save();restart()};
   const ul=q("[data-unloop]");if(ul)ul.onclick=()=>{loopI=null;restart()};
   el.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>{if(play&&running){toast("Set the speed before you start a scored run.");return}pct=Math.max(SPEED_MIN,Math.min(SPEED_MAX,pct+ +b.dataset.sp));st.bpm=bpm();save();q("[data-pct]").textContent=pct+"%";q("[data-bpm]").textContent=bpm()+" BPM";if(running)restart()});
-  q("[data-snd]").onclick=()=>{sound={click:"guitar",guitar:"band",band:"click"}[sound];S.paSound=sound;save();q("[data-snd]").textContent={click:"🔔 Click",guitar:"🎸 Click + guitar",band:"🥁 Band"}[sound];note();if(running)restart()};
+  q("[data-snd]").onclick=()=>{sound={click:"guitar",guitar:"band",band:"click"}[sound];S.paSound=sound;save();q("[data-snd]").textContent=SNDL[sound];const sm=q("[data-sum]");if(sm)sm.textContent=`· ${wait?"":pct+"% · "}${SNDL[sound]}`;note();if(running)restart()};
   curFd=-1;setFd(fadeAt(0));note();drawLane(-1.2);lyrics(B.a,0);nextUp(0);idleCTA()}
  const note=()=>{const n=q("[data-sndnote]");if(n)n.textContent=sound==="click"?"":"Guitar and band come out of the speaker, which can confuse the mic. Headphones fix that."};
- function idleCTA(){setCTA(play?"▶ Play (scored)":wait?(loopI!=null?`▶ Walk through ${tl.secs[loopI].n}`:"▶ Walk through the song"):loopI!=null?`▶ Loop ${tl.secs[loopI].n}`:"▶ Practise",wait?startWait:start,{sec:"Back to the song",secFn:()=>{halt();done()}})}
+ function idleCTA(){setCTA(play?"Play":wait?(loopI!=null?`Walk through ${tl.secs[loopI].n}`:"Walk through"):loopI!=null?`Loop ${tl.secs[loopI].n}`:"Practise",wait?startWait:start,{sec:"Back to the song",secFn:()=>{halt();done()}})}
  function restart(){const was=running;activeStop=null;halt();if(lis){lis.stop();lis=null}B=build();ui();if(was)start()}
 
  /* the lane: bars slide right to left past the playhead (PH px from the left) */
@@ -685,7 +749,7 @@ function playBlock(el,s,o,done){const tl=songTimeline(s);let lvl=o.lvl||1;if(!le
   const tick=()=>{if(!running)return;const ctx=E.ac(),lat=(ctx.outputLatency||0)+(ctx.baseLatency||0);const pos=(E.now()-lat-player.t0)/dur()-1;
    drawLane(pos);if(pos<0){setFd(fadeAt(0));nextUp(pos*C);lyrics(B.a,0)}else{const b=Math.floor(pos),bi=((b%B.N)+B.N)%B.N;if(loopI!=null||b<B.N){const ti=B.ti[bi];setFd(fadeAt(bi));lyrics(ti,(pos-b));nextUp((bi+pos-b)*C);where(ti)}}
    raf=requestAnimationFrame(tick)};raf=requestAnimationFrame(tick)}
- function where(ti){const w=q("[data-where]");const sec=tl.bars[ti].sec,x=tl.secs[sec];const t=`${x.n} · bar ${ti-x.start+1} of ${x.end-x.start}`;if(w.textContent!==t)w.textContent=t;
+ function where(ti){const w=q("[data-where]");const sec=tl.bars[ti].sec,x=tl.secs[sec];const t=`${x.n} · ${ti-x.start+1}/${x.end-x.start}`;if(w.textContent!==t)w.textContent=t;
   tl.secs.forEach((y,i)=>{const f=el.querySelector(`[data-pf="${i}"]`);if(!f)return;f.style.width=(loopI!=null&&i!==sec?0:i<sec?100:i>sec?0:100*(ti-y.start+1)/(y.end-y.start))+"%"})}
  function mark(x,cls){const k=x.bar+":"+x.cell;marks.set(k,cls);const n=el.querySelector(`[data-k="${k}"]`);if(n){n.classList.remove("good","meh","miss");n.classList.add(cls)}}
  /* after each bar: mark strums that never came, and close a part when its last bar is done */
@@ -697,7 +761,7 @@ function playBlock(el,s,o,done){const tl=songTimeline(s);let lvl=o.lvl||1;if(!le
  function partDone(si,b){const x=tl.secs[si],len=Math.min(x.end-x.start,loopI!=null?B.N:99),sl=player.slots.filter(y=>y.bar>b-len&&y.bar<=b);if(!sl.filter(y=>y.sym!=="-").length)return;
   const r=grade(sl,lis.hits,lis.extras,player.dt,lvl===1?70:75,[B.pats[0]]),ot=onTime(r);secRes[si]=secRes[si]||[];secRes[si].push(ot);
   const f=el.querySelector(`[data-p="${si}"]`);if(f){f.classList.remove("r1","r2","r3","r0");f.classList.add("r"+stars(ot))}
-  const cue=q("[data-cue]");cue.innerHTML=`${esc(x.n)}: <b>${ot}%</b> on time ${starTxt(stars(ot))}`;
+  const cue=q("[data-cue]");cue.innerHTML=`<span class="small mute" style="font:600 14px var(--tx)">${esc(x.n)} just now</span> ${ot}% on time <span class="stars">${starTxt(stars(ot))}</span>`;
   if(!r.heard&&b>=2&&lis.hits.size===0){cue.textContent="I can't hear you. Move the phone closer to the guitar."}}
  /* on time = heard, and within the tolerance of his own pulse */
  function onTime(r){if(!r.heard||!r.slots)return 0;const exp=r.slots.filter(y=>y.sym!=="-");if(!exp.length)return 0;let n=0;exp.forEach(y=>{if(r.hits.has(y.t)&&Math.abs(r.hits.get(y.t)-r.med)<=r.tol)n++});return Math.round(100*n/exp.length)}
@@ -773,17 +837,20 @@ function back(h){stopAll();soloOn=false;if(location.hash==="#"+h)route();else lo
 
 /* ---------- tuner + more ---------- */
 function tunerView(){nav("tuner");mode(false);setCTA(null);view.innerHTML=`<h1>Tuner</h1><div id="tw" style="margin-top:10px"></div>`;activeStop=tunerWidget($("#tw"))}
-function moreView(){nav("more");mode(false);setCTA(null);const all=Object.keys(CH);
- view.innerHTML=`<h1>More</h1>
- <div class="card" style="margin-top:12px"><h2>Microphone</h2><p class="small mute" style="margin:4px 0 10px">Check what the app hears, or redo the setup if you move to another room or phone.</p><div id="mcw"></div>
- <details style="margin-top:10px"><summary class="small" style="cursor:pointer;min-height:44px;display:flex;align-items:center">Timing fine-tune</summary><p class="small mute">Audio delay: <b data-lat></b>${S.calib&&S.calib.auto?` (fine-tuned ${S.calib.auto} time${S.calib.auto>1?"s":""} from your playing)`:""}. Grades use steadiness, so this can't fail you.</p><div class="row"><button data-m="-10">−10 ms</button><button data-m="10">+10 ms</button></div></details></div>
- <div class="card" style="margin-top:12px"><h2>Screen</h2><p class="small mute" style="margin:4px 0 0" data-awake></p></div>
- <div class="card" style="margin-top:12px"><h2>Practice settings</h2><div style="display:grid;gap:8px;margin-top:8px"><button data-t="quiet" class="${S.quiet?"on":""}">Quiet mode (soft thumb strums): ${S.quiet?"on":"off"}</button><button data-t="speak" class="${S.speak!==false?"on":""}">Coach speaks: ${S.speak!==false?"on":"off"}</button><button data-t="guide" class="${S.guide?"on":""}">Guide guitar while I play (headphones): ${S.guide?"on":"off"}</button></div></div>
- ${sb?`<div class="card" style="margin-top:12px"><h2>Your account</h2><div data-acct></div></div>`:""}
- <div class="card" style="margin-top:12px"><h2>Chord book</h2><p class="small mute">Tap a chord to check it string by string.</p><div class="chords" style="margin-top:8px">${all.map(n=>`<button data-c="${esc(n)}">${chordSVG(n,84)}<span>${esc(n)}</span></button>`).join("")}</div></div>
- <p class="small mute" style="margin-top:14px"><button class="link" id="redo">Redo the day-one level test</button></p>`;
+function moreView(){nav("more");mode(false);setCTA(null);const all=Object.keys(CH),sk=streak(),nr=nextRung(),rungN=RUNGS.filter(r=>S.rung[r.id]).length,heart=window.GLM?SONGS.filter(s=>GLM.learned(s.id)).length:0,chk=Object.keys(S.chords||{}).length;
+ const wk=[...Array(7)].map((_,k)=>{const d=new Date();d.setDate(d.getDate()-6+k);const key=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");return`<i class="${S.days[key]?"on":""} ${k===6?"td":""}" title="${key}">${d.toLocaleDateString(undefined,{weekday:"narrow"})}</i>`}).join("");
+ const sw=(k,t,sub,on)=>`<button class="it" role="switch" aria-checked="${on}" data-t="${k}"><span>${t}${sub?`<small>${sub}</small>`:""}</span><span class="sw" aria-hidden="true"></span></button>`;
+ view.innerHTML=`<h1>You</h1>
+ <section class="hero"><div class="row sp"><h2>${sk?`${IC("flame")} ${sk} day${sk>1?"s":""} in a row`:"This week"}</h2><a class="link" href="#path" style="margin-right:-6px">Your path ${IC("chev")}</a></div><div class="streak">${wk}</div>
+ <div class="stats" style="margin-bottom:0"><div class="stat"><b>${rungN}/${RUNGS.length}</b><span>strumming ladder</span></div><div class="stat"><b>${chk}</b><span>chords checked</span></div><div class="stat"><b>${heart}</b><span>songs by heart</span></div></div></section>
+ <p class="glab">Microphone</p><div class="card" style="margin-top:8px"><div id="mcw"></div>
+ <details class="more" style="margin:10px 0 0;background:var(--s2)"><summary>Timing fine-tune</summary><p class="small mute">Audio delay: <b data-lat></b>${S.calib&&S.calib.auto?` (fine-tuned ${S.calib.auto} time${S.calib.auto>1?"s":""} from your playing)`:""}. Grades use steadiness, so this can't fail you.</p><div class="row" style="margin-top:8px"><button data-m="-10">−10 ms</button><button data-m="10">+10 ms</button></div></details></div>
+ <p class="glab">Practice</p><div class="group">${sw("quiet","Quiet mode","Soft thumb strums count",!!S.quiet)}${sw("speak","Coach speaks","",S.speak!==false)}${sw("guide","Guide guitar while I play","Use headphones",!!S.guide)}<div class="it"><span>Screen stays on<small data-awake></small></span><span></span></div></div>
+ ${sb?`<p class="glab">Account</p><div class="card" style="margin-top:8px"><div data-acct></div></div>`:""}
+ <p class="glab">Chords</p><details class="more" style="margin-top:8px"><summary>Chord library (${all.length})</summary><p class="small mute" style="margin-bottom:8px">Tap a chord to check it string by string.</p><div class="chords">${all.map(n=>`<button data-c="${esc(n)}" style="background:var(--s2)">${chordSVG(n,84)}<span style="font:800 16px var(--hd)">${esc(n)}</span></button>`).join("")}</div></details>
+ <div class="group" style="margin-top:20px"><button class="it" id="redo" style="color:var(--hot)"><span>Redo the day-one level test</span><span>${IC("chev")}</span></button></div>`;
  const stopM=micCheckWidget($("#mcw"));activeStop=stopM;const latShow=()=>{$("[data-lat]").textContent=S.lat!=null?Math.round(S.lat*1000)+" ms":"not measured yet"};latShow();
- const aw=()=>{const e=$("[data-awake]");if(!e||!e.isConnected)return clearInterval(awT);e.textContent=window.GLAwake?GLAwake.status():"Screen keep-on did not load."};const awT=setInterval(aw,2000);aw();
+ const aw=()=>{const e=$("[data-awake]");if(!e||!e.isConnected)return clearInterval(awT);e.textContent=window.GLAwake?(t=>{const p=t.replace(/\s*\([^)]*\)/g,"").split(". ");return p.length>1?p.slice(0,-1).join(". ")+".":t})(GLAwake.status()):"Screen keep-on did not load."};const awT=setInterval(aw,2000);aw();
  view.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{S.lat=Math.max(0,(S.lat||0.03)+ +b.dataset.m/1000);if(L)L.lat=S.lat;save();latShow()});
  view.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{const k=b.dataset.t;S[k]=k==="speak"?S.speak===false:!S[k];save();moreView();if(k==="speak"&&S.speak)speak("I'll talk you through it.")});
  view.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>solo(el=>doctorBlock(el,{chord:b.dataset.c},()=>back("more"))));
@@ -804,7 +871,7 @@ function renderAcct(){const el=$("[data-acct]");if(!el)return;
 
 /* ---------- routing + start ---------- */
 function route(){stopAll();soloOn=false;setCTA(null);const h=location.hash.slice(1);
- if(h==="session")session();else if(h==="songs")songsView();else if(h.startsWith("song-"))songView(h.slice(5));else if(h==="tuner")tunerView();else if(h==="more")moreView();else if(h==="path")pathView();else if(h==="jam"&&window.GLM)solo(el=>GLM.jamView(el));else todayView()}
+ if(h==="session")session();else if(h==="songs")songsView();else if(h.startsWith("song-"))songView(h.slice(5));else if(h==="tuner")tunerView();else if(h==="more")moreView();else if(h==="path")pathView();else if(h==="jam"&&window.GLM)solo(el=>GLM.jamView(el));else todayView();enter()}
 /* musician.js gets the app's helpers it needs */
 if(window.GLM)GLM.init({S:()=>S,save,today,esc,chordSVG,setCTA,resultCTA,solo,back,micReady,speak,toast,stopAll,L,E,playBlock,changesBlock,songTimeline,
  setStop:f=>{activeStop=f},lvlOf:s=>S.paLvl&&S.paLvl[s.id]||songGoal(s),bpmOf:s=>{const lv=S.paLvl&&S.paLvl[s.id]||songGoal(s),st=S.lv[lvKey(s.id,lv)];return st&&st.bpm||startBpm(s,lv)}});
