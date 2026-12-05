@@ -18,7 +18,8 @@ const CH = {
   "A7":[[-1],[0,0],[2,2],[0,0],[2,3],[0,0]],
   "D7":[[-1],[-1],[0,0],[2,2],[1,1],[2,3]],
   "E":[[0,0],[2,2],[2,3],[1,1],[0,0],[0,0]],
-  "Dm":[[-1],[-1],[0,0],[2,2],[3,3],[1,1]]
+  "Dm":[[-1],[-1],[0,0],[2,2],[3,3],[1,1]],
+  "G7":[[3,3],[2,2],[0,0],[0,0],[0,0],[1,1]]
 };
 /* One line per chord: the thing a teacher would say while you place it. */
 const TIP = {
@@ -39,7 +40,8 @@ const TIP = {
   "A7":"A with the middle string left open: two fingers on the 2nd fret, a gap between them.",
   "D7":"A small upside-down triangle: index on the 1st fret, B string.",
   "E":"Em plus the index finger on the G string, 1st fret.",
-  "Dm":"Like D, but the index drops to the 1st fret on the high E string."
+  "Dm":"Like D, but the index drops to the 1st fret on the high E string.",
+  "G7":"A wide G turned around: ring finger on the thick string, index on the thin string, 1st fret."
 };
 /* Why a string usually goes dead in each chord shape is worked out in the app from the fingering. */
 const PAT = {
@@ -122,10 +124,10 @@ const SONGS = [
   form:["Intro","Verse","Pre-chorus","Verse","Pre-chorus","Chorus","Chorus"],
   tip:"Ring and pinky never move. The strum here is a simpler stand-in for the record's."},
  {id:"jolasveinar",t:"Jólasveinar ganga um gólf",a:"Friðrik Bjarnason",capo:0,bpm:160,pat:"r3",need:"r3",
-  chords:["Am","E7","Dm","C"],pairs:[["Am","E7"],["Dm","E7"],["Am","Dm"],["C","Dm"]],
-  secs:[{n:"Verse",bars:[["Am"],["E7"],["Am"],["E7"],["Dm"],["E7"],["Am"],["E7","Am"]],len:8,bpl:2},{n:"Chorus",bars:[["Am"],["Dm"],["C"],["Dm"],["E7"],["Am"],["E7","Am"]],len:7,bpl:[3,2,2]}],
+  chords:["Am","E7","Dm","F (mini)","C","G7"],pairs:[["Am","E7"],["Am","F (mini)"],["F (mini)","C"],["Dm","G7"],["G7","C"],["Am","Dm"]],
+  secs:[{n:"Verse",bars:[["Am"],["E7"],["Am","F (mini)"],["E7"],["Dm"],["E7"],["Am","Dm"],["E7","Am"]],len:8,bpl:2},{n:"Chorus",bars:[["F (mini)","C"],["Dm","G7"],["C"],["Dm"],["E7"],["Am","Dm"],["E7","Am"]],len:7,bpl:[3,2,2]}],
   form:["Verse","Chorus","Chorus","Verse","Chorus","Chorus"],
-  sheet:"[Verse]\nAm           E7\nJólasveinar ganga um gólf\n    Am              E7\nmeð gylltan staf í hendi.\nDm            E7\nMóðir þeirra sópar gólf\n   Am            E7   Am\nog flengir þá með vendi.\n\n[Chorus]\nAm         Dm          C\nUpp á stól stendur mín kanna,\nDm         E7\nníu nóttum fyrir jól\n    Am         E7  Am\nþá kem ég til manna.\n\n[Chorus]\nAm         Dm          C\nUpp á stól stendur mín kanna,\nDm         E7\nníu nóttum fyrir jól\n    Am         E7  Am\nþá kem ég til manna.\n\n[Verse]\nAm           E7\nJólasveinar ganga um gólf\n    Am              E7\nmeð gylltan staf í hendi.\nDm            E7\nMóðir þeirra sópar gólf\n   Am            E7   Am\nog flengir þá með vendi.\n\n[Chorus]\nAm         Dm          C\nUpp á stól stendur mín kanna,\nDm         E7\nníu nóttum fyrir jól\n    Am         E7  Am\nþá kem ég til manna.\n\n[Chorus]\nAm         Dm          C\nUpp á stól stendur mín kanna,\nDm         E7\nníu nóttum fyrir jól\n    Am         E7  Am\nþá kem ég til manna.",
+  sheet:"[Verse]\nAm         E7\nJólasveinar ganga um gólf\n    Am     F     E7\nmeð gylltan staf í hendi.\nDm           E7\nMóðir þeirra sópar gólf\n   Am       Dm   E7  Am\nog flengir þá með vendi.\n\n[Chorus]\nF    C    Dm    G7  C\nUpp á stól stendur mín kanna,\nDm         E7\nníu nóttum fyrir jól\n    Am  Dm     E7  Am\nþá kem ég til manna.\n\n[Chorus]\nF    C    Dm    G7  C\nUpp á stól stendur mín kanna,\nDm         E7\nníu nóttum fyrir jól\n    Am  Dm     E7  Am\nþá kem ég til manna.\n\n[Verse]\nAm         E7\nJólasveinar ganga um gólf\n    Am     F     E7\nmeð gylltan staf í hendi.\nDm           E7\nMóðir þeirra sópar gólf\n   Am       Dm   E7  Am\nog flengir þá með vendi.\n\n[Chorus]\nF    C    Dm    G7  C\nUpp á stól stendur mín kanna,\nDm         E7\nníu nóttum fyrir jól\n    Am  Dm     E7  Am\nþá kem ég til manna.\n\n[Chorus]\nF    C    Dm    G7  C\nUpp á stól stendur mín kanna,\nDm         E7\nníu nóttum fyrir jól\n    Am  Dm     E7  Am\nþá kem ég til manna.",
   tip:"A quick march in 2/4: each bar here is one step of the march, counted 1-2-3-4 fast. The last bar of each half is E7 then Am, two strums."}
 ];
 const LEVELS = [null,
