@@ -22,7 +22,7 @@ function push(d,f){if(frameOffset===null){frameOffset=f-0;writeAbs=f;procAbs=f}
  if(f!==writeAbs){writeAbs=f;if(procAbs<f-bufLen/2)procAbs=f}
  for(let i=0;i<d.length;i++)buf[(writeAbs+i)%bufLen]=d[i];writeAbs+=d.length;
   while(writeAbs-procAbs>=N){step(procAbs);procAbs+=H}
- const now=writeAbs/sr;if(now-chordT>0.1&&cands){chordT=now;chordFrame()}if(now-pitchT>0.045&&L.listeners.pitch.length){pitchT=now;pitchFrame()}}
+ const now=writeAbs/sr;if(now-chordT>0.1&&cands){chordT=now;chordFrame()}if(now-pitchT>0.03&&L.listeners.pitch.length){pitchT=now;pitchFrame()}}
 function slice(start,n){const x=new Float32Array(n);for(let i=0;i<n;i++)x[i]=buf[((start+i)%bufLen+bufLen)%bufLen];return x}
 /* Strum detector: pure, so it can be tested offline. Feed frames of N samples every H samples.
    A strum is a broadband attack: energy must jump in several frequency bands at once, loud enough to pass the gate.
@@ -42,7 +42,7 @@ Det.prototype.push=function(x,t){const re=new Float32Array(N),im=new Float32Arra
  if(++this.k%40===0){const q=Float32Array.from(this.lev).sort();this.amb=Math.max(0.0005,q[Math.floor(q.length*0.1)])}
  this.cur=lev;const n=this.h.length;if(n<16)return null;const i=n-5,c=this.h[i],v=c.str;if(!((c.hf>=(this.thr||7)&&c.top>=(this.topMin||4))||(c.nb>=4&&c.all>=18)))return null;
  for(let j=i-4;j<=i+4;j++)if(j!==i&&this.h[j].str>v)return null;
- let pk=0;for(let j=i-1;j<n;j++)pk=Math.max(pk,this.h[j].lev);const weak=pk<g;if(weak&&pk<Math.max(0.005,this.amb*2))return null;
+ let pk=0;for(let j=i-1;j<n;j++)pk=Math.max(pk,this.h[j].lev);const weak=pk<g;if(weak&&pk<Math.max(0.004,this.amb*1.5))return null;
  let tt=c.t;for(let j=i-1;j>=i-4;j--){if(this.h[j].str>=v*0.5)tt=this.h[j].t;else break}
  if(tt-this.last<0.08)return null;this.last=tt;return{t:tt,s:v,lev:pk,hf:c.hf,weak};};
 let det=null;
@@ -55,15 +55,30 @@ function chordFrame(){const n=8192;const x=slice(writeAbs-n,n);let e=0;for(let i
  for(let k=1;k<n/2;k++){const f=k*sr/n;if(f<75||f>1100)continue;const pc=((Math.round(12*Math.log2(f/440)+69)%12)+12)%12;c[pc]+=re[k]*re[k]+im[k]*im[k]}let t=0;for(const v of c)t+=v;if(t>0)for(let i=0;i<12;i++)c[i]/=t;
  let best=null,bs=-1,cl=0;cands.forEach(({n:nm,T})=>{let dot=0,cn=0,en=0;for(let p=0;p<12;p++){if(T.has(p)){dot+=c[p];en+=c[p]}cn+=c[p]*c[p]}const cos=dot/Math.sqrt(cn*T.size||1);if(cos>bs){bs=cos;best=nm;cl=en}});
  emit("chord",{n:best,score:bs,clarity:cl})}
-function pitchFrame(){const dec=Math.max(1,Math.round(sr/24000)),fs=sr/dec,n=4096;const raw=slice(writeAbs-n*dec,n*dec);const x=new Float32Array(n);let e=0;
+/* Pitch of a short mono frame (YIN-style difference function, then a multi-period refinement so the reading is good to about a cent).
+   Picks the shortest period that is as good as the best one, which avoids both octave-down and octave-up slips. */
+function pitchOf(x,fs,fmin,fmax){fmin=fmin||62;fmax=fmax||420;const n=x.length;let m0=0;for(let i=0;i<n;i++)m0+=x[i];m0/=n;
+ const maxLag=Math.min(Math.ceil(fs/fmin),(n>>1)-2),minLag=Math.max(2,Math.floor(fs/fmax)),W=n-maxLag-2;const d=new Float32Array(maxLag+3);
+ for(let tau=1;tau<=maxLag+2;tau++){let s=0;for(let i=0;i<W;i++){const v=x[i]-x[i+tau];s+=v*v}d[tau]=s}
+ let run=0;const cm=new Float32Array(maxLag+3);cm[0]=1;for(let tau=1;tau<=maxLag+2;tau++){run+=d[tau];cm[tau]=run>0?d[tau]*tau/run:1}
+ let gm=9;for(let k=minLag;k<=maxLag;k++)if(cm[k]<gm)gm=cm[k];if(gm>0.3)return null;
+ let tau=-1;for(let k=minLag;k<=maxLag;k++)if(cm[k]<=gm+0.02&&cm[k]<=cm[k-1]&&cm[k]<=cm[k+1]){tau=k;break}if(tau<0)return null;
+ const par=(a,b,c)=>{const den=a-2*b+c,sh=den?0.5*(a-c)/den:0;return Math.abs(sh)<1?sh:0};let T=tau+par(cm[tau-1],cm[tau],cm[tau+1]);
+ /* refine on the longest multiple of the period that still leaves half the frame to compare */
+ const mult=Math.floor((n*0.5)/T);if(mult>=2){const L0=Math.round(mult*T),W2=n-L0-3;if(W2>n*0.3){const dd=[];for(let q=-2;q<=2;q++){const lag=L0+q;let s=0;for(let i=0;i<W2;i++){const v=x[i]-x[i+lag];s+=v*v}dd.push(s)}
+   let bi=1;for(let q=1;q<=3;q++)if(dd[q]<dd[bi])bi=q;if(dd[bi]<=dd[bi-1]&&dd[bi]<=dd[bi+1]){const T2=(L0+bi-2+par(dd[bi-1],dd[bi],dd[bi+1]))/mult;if(Math.abs(T2/T-1)<0.01)T=T2}}}
+ return{f:fs/T,conf:1-cm[tau]}}
+L.pitchOf=pitchOf;
+function pitchFrame(){const dec=Math.max(1,Math.round(sr/24000)),fs=sr/dec,n=4096;if(writeAbs<n*dec)return;const raw=slice(writeAbs-n*dec,n*dec);const x=new Float32Array(n);let e=0;
  for(let i=0;i<n;i++){let v=0;for(let j=0;j<dec;j++)v+=raw[i*dec+j];x[i]=v/dec;e+=x[i]*x[i]}
- const rms=Math.sqrt(e/n);if(rms<Math.max(0.004,(det?det.amb:0)*2)){emit("pitch",null);return}
- const minLag=Math.floor(fs/420),maxLag=Math.ceil(fs/62),W=n-maxLag;const d=new Float32Array(maxLag+2);
- for(let tau=1;tau<=maxLag+1;tau++){let s=0;for(let i=0;i<W;i++){const v=x[i]-x[i+tau];s+=v*v}d[tau]=s}
- let run=0;const cm=new Float32Array(maxLag+2);cm[0]=1;for(let tau=1;tau<=maxLag+1;tau++){run+=d[tau];cm[tau]=run>0?d[tau]*tau/run:1}
- let tau=-1;for(let k=minLag;k<maxLag;k++)if(cm[k]<0.12){while(k+1<=maxLag&&cm[k+1]<cm[k])k++;tau=k;break}
- if(tau<0){let bk=minLag;for(let k=minLag;k<=maxLag;k++)if(cm[k]<cm[bk])bk=k;if(cm[bk]>0.3){emit("pitch",null);return}tau=bk}
- const a=cm[tau-1],b=cm[tau],c=cm[tau+1],den=a-2*b+c,sh=den?0.5*(a-c)/den:0;emit("pitch",{f:fs/(tau+(Math.abs(sh)<1?sh:0)),conf:1-b,rms})}
+ const rms=Math.sqrt(e/n);if(rms<0.0012){emit("pitch",null);return}const p=pitchPick(x,fs);emit("pitch",p?{f:p.f,conf:p.conf,rms}:null)}
+/* The three thin strings are read from the most recent half of the frame, so the needle reacts faster; the thick ones need the full frame. */
+function biquad(x,fs,type,fc,Q){const w=2*Math.PI*fc/fs,cs=Math.cos(w),al=Math.sin(w)/(2*Q),a0=1+al;let b0,b1,b2;if(type==="lp"){b0=(1-cs)/2;b1=1-cs;b2=b0}else{b0=(1+cs)/2;b1=-(1+cs);b2=b0}
+ const B0=b0/a0,B1=b1/a0,B2=b2/a0,A1=-2*cs/a0,A2=(1-al)/a0;let x1=0,x2=0,y1=0,y2=0;for(let i=0;i<x.length;i++){const v=x[i],y=B0*v+B1*x1+B2*x2-A1*y1-A2*y2;x2=x1;x1=v;y2=y1;y1=y;x[i]=y}}
+/* Room hiss sits mostly above the notes and handling rumble below them: keep 60 Hz to 1.4 kHz before measuring the period. */
+function pitchPick(x0,fs){const x=Float32Array.from(x0);biquad(x,fs,"hp",60,0.707);biquad(x,fs,"lp",1400,0.54);biquad(x,fs,"lp",1400,1.31);
+ const h=x.subarray(x.length>>1),q=pitchOf(h,fs,150,420);if(q&&q.conf>=0.93&&q.f>165)return q;return pitchOf(x,fs)}
+L.pitchPick=pitchPick;
 /* Latency calibration: play noise ticks through the speaker and time their return through the mic */
 L.calibrate=async()=>{await L.start();L.cal=true;try{const c=E.ac(),times=[],got=[];const off=L.on_("onset",o=>got.push(o.t));
  for(let i=0;i<8;i++){const t=c.currentTime+0.6+i*0.45;times.push(t);const len=Math.floor(c.sampleRate*0.02),b=c.createBuffer(1,len,c.sampleRate),d=b.getChannelData(0);for(let k=0;k<len;k++)d[k]=(Math.random()*2-1)*(1-k/len);const s=c.createBufferSource();s.buffer=b;s.connect(c.destination);s.start(t)}

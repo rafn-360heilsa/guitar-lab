@@ -269,7 +269,8 @@ function changesBlock(el,cfg,done){const pair=cfg.pair;let iv=null,un=null,count
 
 /* ---------- blocks: tune, info ---------- */
 function tuneBlock(el,cfg,done){el.innerHTML=`<p class="kick">First things first</p><h1>Tune up</h1><div id="tb" style="margin-top:8px"></div>`;const stop=tunerWidget(el.querySelector("#tb"),{embed:true,onAll:()=>{speak("All six in tune.");setCTA("Next →",()=>{stop();done({pass:true})},{cls:"go"})}});
- activeStop=stop;setCTA(micCapable()?"Start tuner":"I'm in tune",micCapable()?()=>{el.querySelector("#tb [data-go]").click();setCTA("I'm in tune →",()=>{stop();done({pass:true})})}:()=>done({pass:true}),micCapable()?{sec:"Already in tune",secFn:()=>{stop();done({pass:true})}}:null)}
+ activeStop=stop;const fin=()=>{stop();done({pass:true})};
+ if(L&&L.on)setCTA("I'm in tune →",fin);else setCTA(micCapable()?"Start tuner":"I'm in tune",micCapable()?()=>{el.querySelector("#tb [data-go]").click();setCTA("I'm in tune →",fin)}:()=>done({pass:true}),micCapable()?{sec:"Already in tune",secFn:fin}:null)}
 function infoBlock(el,cfg,done){el.innerHTML=`<p class="kick">${esc(cfg.kick||"")}</p><h1>${esc(cfg.title)}</h1><p class="line">${esc(cfg.line)}</p>${cfg.html||""}`;setCTA(cfg.cta||"Let's go",()=>done({pass:true}))}
 
 /* ---------- AI coach ---------- */
@@ -295,31 +296,49 @@ function micCheckWidget(el){
  q("[data-mc]").onclick=()=>on?stop():start();
  q("[data-teach]").onclick=async()=>{stop();S.strumLev=0;if(await micReady())q("[data-tm]").textContent="Saved. Start the mic check and try it: talk, tap the table, then strum."};
  return stop}
-function tunerWidget(el,o){o=o||{};const NAMES=["E","A","D","G","B","E"],NUM=[6,5,4,3,2,1],FULL=["low E","A","D","G","B","high E"];
+
+/* ---------- tuner ----------
+   Works like a clip-on tuner: it shows whatever it hears straight away and the needle follows the peg as you turn it.
+   Readings come ~30 times a second; a 3-reading median drops stray ones; a string counts as tuned after 0.4 s inside ±4 cents. */
+function tunerWidget(el,o){o=o||{};const NAMES=["E","A","D","G","B","E"],NUM=[6,5,4,3,2,1],FULL=["low E","A","D","G","B","high E"],OPEN=E.OPEN;
  el.innerHTML=`<div class="tuner"><div class="tstr">${NAMES.map((n,i)=>`<button data-s="${i}" aria-label="String ${NUM[i]}, ${FULL[i]}"><b>${n}</b><small>${NUM[i]}</small></button>`).join("")}</div>
- <div class="tmain"><div class="tnote" data-n>–</div><div class="tmsg" data-m>Tap start, then pluck one string</div><div class="small mute" data-sub>&nbsp;</div></div>
- <div class="gauge" aria-hidden="true"><div class="gz"></div>${[-50,-25,-10,10,25,50].map(c=>`<i style="left:${50+c}%"></i>`).join("")}<b class="gc"></b><div class="needle" data-nd></div></div>
+ <div class="tface"><div class="tnote" data-n>&nbsp;</div><div class="tcents"><b data-c>&nbsp;</b><small data-cu></small></div></div>
+ <div class="gauge" aria-hidden="true"><div class="gz"></div>${[-40,-30,-20,-10,10,20,30,40].map(c=>`<i style="left:${50+c}%"></i>`).join("")}<b class="gc"></b><div class="needle" data-nd></div></div>
  <div class="row small mute" style="justify-content:space-between"><span>♭ too low</span><span data-hz></span><span>too high ♯</span></div>
- <div class="lvl" style="height:6px;margin-top:10px"><i data-lv></i></div>
- <div class="row" style="margin-top:10px;${o.embed?"display:none":""}"><button class="pri" data-go style="min-height:52px;flex:1">🎙 Start tuner</button></div><p class="small mute" data-mode style="margin:8px 0 0">It finds the string you pluck. Tap a string above to lock onto it.</p></div>`;
- const q=s=>el.querySelector(s),root=el.querySelector(".tuner"),btns=[...el.querySelectorAll("[data-s]")];
- let un=[],lock=null,est=-1,hist=[],pend=[],ema=0,nulls=0,inTune=0,locked=false,settle=0,allow=true,prevR=0,tuned=new Set(),lv=0,raf=0,on=false;
- const mark=()=>btns.forEach((b,j)=>{b.classList.toggle("cur",j===est);b.classList.toggle("done",tuned.has(j));b.classList.toggle("lock",j===lock)});
- const rest=txt=>{est=-1;hist=[];pend=[];inTune=0;locked=false;allow=true;root.classList.remove("ok");const nd=q("[data-nd]");nd.style.left="50%";nd.style.opacity=".25";q("[data-n]").textContent=lock!==null?NAMES[lock]:"–";q("[data-m]").textContent=txt;q("[data-sub]").innerHTML="&nbsp;";q("[data-hz]").textContent="";mark()};
- btns.forEach((b,i)=>b.onclick=()=>{lock=lock===i?null:i;q("[data-mode]").textContent=lock===null?"It finds the string you pluck. Tap a string above to lock onto it.":`Locked on string ${NUM[lock]} (${FULL[lock]}). Tap it again to unlock.`;rest(on?(lock===null?"Pluck a string":`Pluck the ${FULL[lock]} string`):"Tap start, then pluck one string")});
- const onPitch=p=>{if(!p||p.conf<0.85){nulls++;if(nulls===9)q("[data-nd]").style.opacity=".25";if(nulls===32)rest(lock===null?"Pluck a string":`Pluck the ${FULL[lock]} string`);prevR*=0.9;return}
-  nulls=0;if(p.rms>prevR*1.8&&prevR>0){settle=2;pend=[];allow=true}prevR=prevR?prevR*0.6+p.rms*0.4:p.rms;if(settle>0){settle--;return}
-  let bi=lock,c;if(bi===null){c=1e9;E.OPEN.forEach((f,i)=>{const x=1200*Math.log2(p.f/f);if(Math.abs(x)<Math.abs(c)){c=x;bi=i}})}else{c=1200*Math.log2(p.f/E.OPEN[bi]);while(c>700)c-=1200;while(c<-700)c+=1200}
-  if(est<0||allow){pend.push([bi,c]);if(pend.length>3)pend.shift();if(pend.length<3||!pend.every(x=>x[0]===bi&&Math.abs(x[1]-c)<30))return;if(bi!==est){inTune=0;locked=false}est=bi;hist=pend.map(x=>x[1]);ema=median(hist);pend=[];allow=false;mark()}
-  else{if(bi!==est||Math.abs(c-median(hist))>80)return;hist.push(c);if(hist.length>5)hist.shift();ema+=0.35*(median(hist)-ema)}
-  const ok=locked?Math.abs(ema)<=8:Math.abs(ema)<=5;inTune=ok?inTune+1:0;if(!ok)locked=false;if(inTune>=13&&!locked){locked=true;tuned.add(est);mark();try{navigator.vibrate&&navigator.vibrate(40)}catch(e){}if(tuned.size===6&&o.onAll)o.onAll()}
-  const nd=q("[data-nd]");nd.style.opacity="1";nd.style.left=(50+Math.max(-50,Math.min(50,ema)))+"%";root.classList.toggle("ok",ok);q("[data-n]").textContent=NAMES[est];
-  const nxt=[0,1,2,3,4,5].find(i=>!tuned.has(i));q("[data-m]").textContent=locked?"In tune ✓":ok?"Hold it…":ema<0?"Tighten ↑":"Loosen ↓";
-  q("[data-sub]").textContent=locked?(nxt===undefined?"All 6 strings in tune":`Next: pluck the ${FULL[nxt]} string`):ok?"almost there":`${Math.abs(Math.round(ema))} cents too ${ema<0?"low":"high"}${Math.abs(ema)>45?" (a long way off)":""}`;
-  q("[data-hz]").textContent=`${p.f.toFixed(1)} Hz → ${E.OPEN[est].toFixed(1)}`};
- const paint=()=>{if(!on)return;q("[data-lv]").style.width=Math.min(100,Math.sqrt(lv)*140)+"%";lv*=0.9;raf=requestAnimationFrame(paint)};
- const stop=()=>{on=false;un.forEach(f=>f());un=[];cancelAnimationFrame(raf);q("[data-go]").textContent="🎙 Start tuner";q("[data-lv]").style.width="0"};
- q("[data-go]").onclick=async()=>{if(on){stop();rest("Tap start, then pluck one string");return}if(!(await micReady({noSetup:true})))return;on=true;q("[data-go]").textContent="Stop tuner";rest(lock===null?"Pluck a string":`Pluck the ${FULL[lock]} string`);un.push(L.on_("pitch",onPitch),L.on_("level",v=>{lv=Math.max(lv,v.lev)}));paint()};
+ <div class="tmsg" data-m>Tap start, then pluck one string</div><div class="small mute" data-sub style="text-align:center;min-height:1.4em">&nbsp;</div>
+ <div class="row" style="margin-top:10px;${o.embed?"display:none":""}"><button class="pri" data-go style="min-height:52px;flex:1">🎙 Start tuner</button></div>
+ <p class="small mute" data-mode style="margin:8px 0 0;text-align:center">It finds the string you pluck. Tap a letter to stay on one string.</p></div>`;
+ const q=s=>el.querySelector(s),root=q(".tuner"),btns=[...el.querySelectorAll("[data-s]")],nd=q("[data-nd]");
+ let un=[],lock=null,cur=-1,sm=0,h3=[],cand=-1,candN=0,lastGood=0,lastT=0,okT=0,isOk=false,tuned=new Set(),rmsH=[],pluckT=-9,pos=0,raf=0,on=false,shown=false;
+ const mark=()=>btns.forEach((b,j)=>{b.classList.toggle("cur",j===cur);b.classList.toggle("done",tuned.has(j));b.classList.toggle("lock",j===lock)});
+ const idleMsg=()=>!on?"Tap start, then pluck one string":lock===null?"Pluck a string":`Pluck the ${FULL[lock]} string`;
+ function idle(){cur=-1;h3=[];cand=-1;candN=0;okT=0;isOk=false;shown=false;root.classList.remove("tin","live");q("[data-n]").textContent=lock!==null?NAMES[lock]:"\u00a0";q("[data-c]").innerHTML="&nbsp;";q("[data-cu]").textContent="";q("[data-m]").textContent=idleMsg();q("[data-hz]").textContent="";mark()}
+ btns.forEach((b,i)=>b.onclick=()=>{lock=lock===i?null:i;q("[data-mode]").textContent=lock===null?"It finds the string you pluck. Tap a letter to stay on one string.":`Staying on string ${NUM[lock]} (${FULL[lock]}). Tap it again to go back to automatic.`;idle()});
+ const cents=(f,i)=>1200*Math.log2(f/OPEN[i]);
+ function place(f){if(lock!==null){let c=cents(f,lock);while(c>600)c-=1200;while(c<-600)c+=1200;return[lock,c]}
+  let bi=0,bc=1e9;OPEN.forEach((_,i)=>{const c=cents(f,i);if(Math.abs(c)<Math.abs(bc)){bc=c;bi=i}});
+  /* a ringing string can read as its own octave or twelfth once the fundamental fades: keep it on the string we were following */
+  if(cur>=0&&bi!==cur&&E.now()-pluckT>0.35){for(const m of [2,3]){const c=1200*Math.log2(f/(OPEN[cur]*m));if(Math.abs(c-sm)<45)return[cur,c]}}
+  if(Math.abs(bc)>120){for(let i=0;i<6;i++){const c=1200*Math.log2(f/(OPEN[i]*2));if(Math.abs(c)<45)return[i,c]}}
+  return[bi,bc]}
+ function onPitch(p){const now=E.now(),dt=Math.min(0.1,lastT?now-lastT:0.03);lastT=now;
+  if(p){rmsH.push(p.rms);if(rmsH.length>12)rmsH.shift();if(rmsH.length>4&&p.rms>rmsH[rmsH.length-4]*1.6)pluckT=now}
+  if(!p||p.conf<0.93){if(cur>=0&&now-lastGood>0.45)root.classList.remove("live");if(cur>=0&&now-lastGood>3){idle()}return}
+  const [s,c]=place(p.f);
+  if(s!==cur){if(s===cand&&Math.abs(c-h3[h3.length-1])<25)candN++;else{cand=s;candN=1}h3=[c];if(candN<2)return;cur=s;sm=c;h3=[c];okT=0;isOk=false;cand=-1;candN=0;mark()}
+  else{cand=-1;candN=0;h3.push(c);if(h3.length>3)h3.shift();const m=median(h3),d=m-sm;sm+=(Math.abs(d)>12?0.6:0.3)*d}
+  lastGood=now;shown=true;root.classList.add("live");
+  isOk=Math.abs(sm)<=(isOk?6:4);okT=isOk?okT+dt:Math.max(0,okT-dt*2);
+  if(okT>=0.4&&!tuned.has(cur)){tuned.add(cur);mark();try{navigator.vibrate&&navigator.vibrate(40)}catch(e){}if(tuned.size===6&&o.onAll)o.onAll()}
+  const r=Math.round(sm),nxt=[0,1,2,3,4,5].find(i=>!tuned.has(i));root.classList.toggle("tin",isOk);q("[data-n]").textContent=NAMES[cur];q("[data-c]").textContent=(r>0?"+":r<0?"−":"")+Math.abs(r);q("[data-cu]").textContent="cents";
+  q("[data-m]").textContent=isOk?"In tune ✓":sm<0?(sm<-60?"Far too low: keep tightening":"Too low: tighten"):(sm>60?"Far too high: keep loosening":"Too high: loosen");
+  q("[data-sub]").textContent=isOk&&tuned.has(cur)?(nxt===undefined?"All six strings are in tune":`Next: the ${FULL[nxt]} string`):Math.abs(sm)>110&&lock===null?"Not the string you plucked? Tap its letter above.":"\u00a0";
+  q("[data-hz]").textContent=`${p.f.toFixed(1)} Hz · target ${OPEN[cur].toFixed(1)}`}
+ const paint=()=>{if(!on)return;const tgt=shown&&cur>=0?Math.max(-50,Math.min(50,sm)):0;pos+=(tgt-pos)*0.3;nd.style.left=(50+pos)+"%";raf=requestAnimationFrame(paint)};
+ const stop=()=>{if(!on)return;on=false;un.forEach(f=>f());un=[];cancelAnimationFrame(raf);q("[data-go]").textContent="🎙 Start tuner";idle()};
+ const begin=()=>{on=true;q("[data-go]").textContent="Stop tuner";idle();un.push(L.on_("pitch",onPitch));paint()};
+ q("[data-go]").onclick=async()=>{if(on){stop();return}if(!(await micReady({noSetup:true})))return;begin()};
+ if(L&&L.on)begin();
  return stop}
 
 
@@ -403,10 +422,34 @@ function songView(id){nav("songs");mode(false);setCTA(null);const s=song(id);if(
  <div class="chart">${sec.bars.map(b=>`<div class="bar">${b.map(esc).join("<span class='mute'>/</span>")}</div>`).join("")}</div><p class="small mute">${esc(s.tip)}</p>
  <div class="lvb">${[1,2,3].map(l=>{const open=levelOpen(s,l),st=S.lv[lvKey(s.id,l)];return `<button data-l="${l}" ${open?"":"disabled"}><span style="color:var(--ink);font-weight:600;font-size:17px">${LEVELS[l].n}: ${esc(levelName(s,l))}<span>${open?(st?`${st.bpm} BPM${st.pass?" · passed":""}`:`starts at ${startBpm(s,l)} BPM`):`opens when you pass “${esc(rung(l===2?"r1":s.need).t)}” on the strumming ladder`}</span></span><b>${st&&st.pass?"✓":open?"▶":"🔒"}</b></button>`}).join("")}</div>
  <h3>Chords</h3><div class="chords" style="margin-top:8px">${s.chords.map(c=>`<button data-c="${esc(c)}">${chordSVG(c,84,null)}<span>${esc(c)}${S.chords[c]?" ✓":""}</span></button>`).join("")}</div>
+ <h3 style="margin-top:16px">Sing-along sheet</h3><div data-sheet style="margin-top:8px"></div>
  <p class="small mute" style="margin-top:14px">Hear the original: <a href="https://open.spotify.com/search/${encodeURIComponent(s.t+" "+s.a)}" target="_blank" rel="noopener">Spotify</a> · <a href="https://www.youtube.com/results?search_query=${encodeURIComponent(s.t+" "+s.a)}" target="_blank" rel="noopener">YouTube</a></p>`;
+ sheetCard(view.querySelector("[data-sheet]"),s);
  view.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{secSel=+b.dataset.s;songView(id)});
  view.querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>solo(el=>loopBlock(el,songCfg(s,+b.dataset.l,secSel),()=>back("song-"+id))));
  view.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>solo(el=>doctorBlock(el,{chord:b.dataset.c},()=>back("song-"+id))))}
+/* ---------- sing-along sheets: the words and chords Rafn pastes in himself (the app ships none) ---------- */
+const CHORD_RE=/^(?:[A-G][#b♯♭]?(?:maj|min|m|dim|aug|sus|add)?\d*(?:sus\d|add\d)?(?:\/(?:[A-G][#b♯♭]?|\d+))?|N\.?C\.?|x\d+|\|+|-+)$/;
+const isChordLine=l=>{const t=l.trim().split(/\s+/).filter(Boolean);return t.length>0&&t.every(x=>CHORD_RE.test(x))&&t.some(x=>/^[A-G]/.test(x))};
+function sheetHTML(txt){return txt.replace(/\t/g,"    ").split("\n").map(l=>/^\s*\[.*\]\s*$/.test(l)?`<span class="sec">${esc(l.trim())}</span>`:isChordLine(l)?`<span class="ch">${esc(l)}</span>`:esc(l.replace(/\[([A-G][^\]\s]{0,6})\]/g,"\u0001$1\u0002")).replace(/\u0001/g,'<b class="ch">').replace(/\u0002/g,"</b>")).join("\n")}
+function sheetCard(el,s){const txt=(S.sheets||{})[s.id];const find=`https://www.ultimate-guitar.com/search.php?search_type=title&value=${encodeURIComponent(s.t+" "+s.a)}`;
+ const edit=()=>{el.innerHTML=`<p class="small mute" style="margin:0 0 8px">Paste the words with the chord names on the line above them, the way chord sites show them. Pick a version that uses ${s.capo?`capo ${s.capo} and `:""}these chords: <b>${s.chords.map(esc).join(", ")}</b>. It's saved to your own account only.</p><textarea data-tx style="min-height:220px;font-family:ui-monospace,Menlo,monospace;font-size:14px" placeholder="[Verse]&#10;Em          D6/9&#10;your words go here">${esc(txt||"")}</textarea><div class="row" style="margin-top:8px"><button class="pri" data-sv>Save sheet</button>${txt?`<button data-cx>Cancel</button><button data-rm>Remove</button>`:""}<a class="link" href="${find}" target="_blank" rel="noopener">Find a chord sheet</a></div>`;
+  el.querySelector("[data-sv]").onclick=()=>{const v=el.querySelector("[data-tx]").value.replace(/\r/g,"").slice(0,8000).trimEnd();S.sheets=S.sheets||{};if(v.trim())S.sheets[s.id]=v;else delete S.sheets[s.id];save();sheetCard(el,s)};
+  const cx=el.querySelector("[data-cx]");if(cx)cx.onclick=()=>sheetCard(el,s);const rm=el.querySelector("[data-rm]");if(rm)rm.onclick=()=>{delete S.sheets[s.id];save();sheetCard(el,s)}};
+ if(!txt){el.innerHTML=`<p class="small mute" style="margin:0 0 8px">Add the words with the chords above them, and you get a sing-along view that scrolls at the song's tempo.</p><div class="row"><button data-add>Add your sheet</button><a class="link" href="${find}" target="_blank" rel="noopener">Find a chord sheet</a></div>`;el.querySelector("[data-add]").onclick=edit;return}
+ el.innerHTML=`<div class="row"><button class="pri" data-go>▶ Sing along</button><button data-ed>Edit</button></div><pre class="sheet" style="max-height:220px;overflow:auto;margin-top:8px">${sheetHTML(txt)}</pre>`;
+ el.querySelector("[data-ed]").onclick=edit;el.querySelector("[data-go]").onclick=()=>solo(v=>sheetBlock(v,s,()=>back("song-"+s.id)))}
+function sheetBlock(el,s,done){const txt=(S.sheets||{})[s.id]||"";let on=false,raf=0,last=0,acc=0,speed=S.scroll||22,click=S.sheetClick!==false,big=S.sheetBig||0;
+ el.innerHTML=`<p class="kick">${esc(s.t)}${s.capo?` · capo ${s.capo}`:""} · ${s.bpm} BPM</p><div class="row sp" style="margin:6px 0 10px"><span class="row"><button data-f="-1" aria-label="Smaller text">A−</button><button data-f="1" aria-label="Bigger text">A+</button></span><span class="row"><button data-v="-4" aria-label="Scroll slower">Slower</button><button data-v="4" aria-label="Scroll faster">Faster</button></span><button data-ck></button></div><pre class="sheet" data-sh>${sheetHTML(txt)}</pre><div style="height:60vh"></div>`;
+ const sh=el.querySelector("[data-sh]"),ck=el.querySelector("[data-ck]"),fs=()=>{sh.style.fontSize=(15+big*2)+"px"},lab=()=>{ck.textContent="Click: "+(click?"on":"off");ck.classList.toggle("on",click)};fs();lab();
+ el.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{big=Math.max(-2,Math.min(6,big+ +b.dataset.f));S.sheetBig=big;save();fs()});
+ el.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{speed=Math.max(6,Math.min(80,speed+ +b.dataset.v));S.scroll=speed;save();toast(`Scroll speed ${speed}`)});
+ ck.onclick=()=>{click=!click;S.sheetClick=click;save();lab();if(on){halt();go()}};
+ const tick=t=>{if(!on)return;if(last){acc+=(t-last)/1000*speed;const px=Math.floor(acc);if(px>0){acc-=px;scrollBy(0,px)}}last=t;raf=requestAnimationFrame(tick)};
+ const halt=()=>{on=false;cancelAnimationFrame(raf);last=0;player.stop()};
+ const cta=()=>setCTA(on?"Pause":"▶ Start",()=>{if(on)halt();else go();cta()},{cls:on?"stop":"",sec:"Done",secFn:()=>{halt();activeStop=null;done()}});
+ function go(){on=true;last=0;if(click)player.start({pattern:"--------",bpm:s.bpm>130?s.bpm/2:s.bpm,guitar:false,click:true,countIn:false,onCell:()=>{}});raf=requestAnimationFrame(tick)}
+ activeStop=()=>{halt()};cta()}
 let soloOn=false;
 function solo(fn){soloOn=true;mode(true);$("#segs").innerHTML="";scrollTo(0,0);fn(view)}
 function back(h){stopAll();soloOn=false;if(location.hash==="#"+h)route();else location.hash=h}
