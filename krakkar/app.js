@@ -1,0 +1,177 @@
+/* Gítarævintýrið: a first guitar game for a six-year-old. Icelandic, few words, lots of pictures.
+   The mic listens for single plucked notes (same pitch tracker as the grown-up tuner). Without a mic every step has a "Búið" button. */
+(()=>{
+const E=window.GLE,L=window.GLL,{STR,NOTE,IS,TUNES,LEVELS,T}=window.GK,$=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const median=a=>{const s=[...a].sort((x,y)=>x-y);return s.length?s[s.length>>1]:0};
+const KEY="gitarkrakkar1";let S={v:1,stars:{},stickers:[],days:{}};try{const l=JSON.parse(localStorage.getItem(KEY)||"null");if(l&&l.v===1)S=Object.assign(S,l)}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const dstr=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"),today=()=>dstr(new Date());
+function streak(){let n=0;const d=new Date();if(!S.days[dstr(d)])d.setDate(d.getDate()-1);while(S.days[dstr(d)]){n++;d.setDate(d.getDate()-1)}return n}
+const totalStars=()=>Object.values(S.stars).reduce((a,b)=>a+b,0);
+const open=i=>i===0||S.stars[LEVELS[i-1].id]>0;
+const freqOf=n=>E.OPEN[NOTE[n][0]]*Math.pow(2,NOTE[n][1]/12);
+
+/* ---------- sound ---------- */
+let deafUntil=0;const deaf=s=>{deafUntil=Math.max(deafUntil,E.now()+s)};
+function beep(f,t0,dur,vol,type){const c=E.ac(),o=c.createOscillator(),g=c.createGain(),t=c.currentTime+(t0||0);o.type=type||"sine";o.frequency.value=f;g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(vol||0.2,t+0.008);g.gain.exponentialRampToValueAtTime(0.0008,t+dur);o.connect(g).connect(c.destination);o.start(t);o.stop(t+dur+0.03)}
+const ding=()=>{beep(1568,0,0.12,0.16);beep(2093,0.09,0.2,0.16);deaf(0.32)};
+const oops=()=>{beep(233,0,0.16,0.1,"triangle");beep(196,0.12,0.2,0.1,"triangle");deaf(0.4)};
+const fanfare=()=>{[523,659,784,1047,1319].forEach((f,i)=>beep(f,i*0.11,0.35,0.18,"triangle"));deaf(1)};
+const pluckS=(f,t0,dur)=>{beep(f,t0,Math.max(0.25,dur),0.26,"triangle");beep(f*2,t0,Math.max(0.2,dur*0.6),0.06)};
+const click=(t0,acc)=>beep(1900,t0,0.035,acc?0.32:0.22);
+
+/* ---------- microphone ---------- */
+let mic=false,noMic=!(L&&L.supported&&L.supported());
+async function startMic(){E.ac();if(mic)return true;if(noMic)return false;try{await L.start();L.soft=true;mic=true;return true}catch(e){noMic=true;return false}}
+const micReady=startMic;
+/* Which note was just plucked? Other strings are usually still ringing, so instead of asking "what pitch do I hear" the
+   game asks "which of the notes I expect just GAINED energy": it compares the spectrum from just before the pluck with
+   the spectrum just after, at the harmonics of each candidate note. cands: frequencies; onPluck(index). */
+function hear(cands,onPluck){const H=[],O={n:2048,tol:0.02};let pend=0,lastTrig=-9,alive=true;
+ const trig=()=>{const now=E.now();if(now<deafUntil||pend||now-lastTrig<0.16)return;lastTrig=now;pend=now};
+ const un=[L.on_("onset",trig),L.on_("weak",trig)];
+ const iv=setInterval(()=>{if(!alive)return;const p=L.probe(cands,O);if(!p)return;const now=E.now();H.push({t:now,p});if(H.length>30)H.shift();
+  if(!pend){const old=H[H.length-4];if(old&&now>=deafUntil&&p.tot>old.p.tot*1.8&&p.tot>2&&now-lastTrig>0.25){lastTrig=now;pend=now-0.05}return}
+  if(now-pend<0.15)return;const t0=pend;pend=0;let pre=null;for(let i=H.length-1;i>=0;i--)if(H[i].t<=t0-0.1){pre=H[i].p;break}if(!pre)pre={eh:cands.map(()=>[0,0,0,0]),tot:0};
+  const G=cands.map((_,i)=>{const d=p.eh[i].map((v,h)=>Math.max(0,v-pre.eh[i][h])),g=d[0]+d[1]+d[2]+d[3];return g>=0.04*p.tot&&g>=1&&d.filter(v=>v>0.02*g).length>=2?g:0});
+  let best=-1;G.forEach((g,i)=>{if(g>0&&(best<0||g>G[best]))best=i});
+  /* a thick string also lights up the note one or two octaves (or a twelfth) above it: prefer the lower note when it explains the sound too */
+  if(best>=0)cands.forEach((f,j)=>{const r=cands[best]/f;if(j!==best&&G[j]>=0.5*G[best]&&[2,3,4].some(m=>Math.abs(r/m-1)<0.02))best=j});
+  if(best>=0)onPluck(best)},40);
+ return()=>{alive=false;clearInterval(iv);un.forEach(f=>f())}}
+
+/* ---------- pictures ---------- */
+const PLOKKI=`<svg viewBox="0 0 120 130" class="plokki" aria-hidden="true"><ellipse cx="60" cy="122" rx="30" ry="5" fill="#0002"/><path d="M38 118l-8 6h14zM78 118l-6 6h16z" fill="#ff8a1f"/><ellipse cx="60" cy="78" rx="34" ry="42" fill="#1d1d2b"/><ellipse cx="60" cy="88" rx="22" ry="30" fill="#fff"/><circle cx="60" cy="38" r="26" fill="#1d1d2b"/><ellipse cx="50" cy="40" rx="13" ry="15" fill="#fff"/><ellipse cx="72" cy="40" rx="11" ry="14" fill="#fff"/><circle cx="52" cy="38" r="4.5" fill="#1d1d2b"/><circle cx="70" cy="38" r="4" fill="#1d1d2b"/><circle cx="53.5" cy="36.5" r="1.5" fill="#fff"/><circle cx="71.2" cy="36.8" r="1.3" fill="#fff"/><path d="M54 50q24 -9 38 6q-15 15 -38 7z" fill="#ff6b2c"/><path d="M54 50q7 -3 13 -3l-1 18q-7 0 -12 -2z" fill="#35507a"/><path d="M68 47q4 8 -1 18" stroke="#ffd43b" stroke-width="3.5" fill="none"/><path d="M78 48q4 7 0 14" stroke="#c2410c" stroke-width="2.5" fill="none"/><path d="M26 70q-12 14 -4 30q8 -8 10 -22z" fill="#1d1d2b" class="wing"/><path d="M94 70q12 14 4 30q-8 -8 -10 -22z" fill="#1d1d2b"/></svg>`;
+const X0=46,FW=72,Y0=24,DY=30,fx=f=>f===0?X0-18:X0+FW*(f-0.5),sy=i=>Y0+DY*i;
+/* neck: thick string (6) on top, as the child sees it looking down. opt: {lit:[stringIdx], dot:[si,fret], num:true} */
+function neckSVG(o){o=o||{};const lit=o.lit||[];let s=`<svg viewBox="0 0 350 198" class="neck"><rect x="${X0}" y="10" width="${FW*4+8}" height="178" rx="8" fill="#8a5a36"/><rect x="${X0-5}" y="8" width="7" height="182" rx="3" fill="#f6ead8"/>`;
+ for(let f=1;f<=4;f++)s+=`<rect x="${X0+FW*f-2}" y="10" width="4" height="178" fill="#d9c7a8"/><text x="${X0+FW*(f-0.5)}" y="197" class="fn">${f}</text>`;
+ s+=`<circle cx="${X0+FW*2.5}" cy="99" r="6" fill="#0002"/>`;
+ STR.forEach((st,i)=>{const on=lit.includes(i);s+=`<line data-str="${i}" x1="${X0-4}" x2="${X0+FW*4+8}" y1="${sy(i)}" y2="${sy(i)}" stroke="${on?st.col:"#efe6d6"}" stroke-width="${(on?2:0)+5.2-i*0.7}" stroke-linecap="round" class="${on?"lit":""}"/><circle cx="18" cy="${sy(i)}" r="${on?14:12}" fill="${st.col}" class="${on?"pulse":""}" opacity="${lit.length&&!on?0.35:1}"/><text x="18" y="${sy(i)+5.5}" class="sn">${st.n}</text>`});
+ if(o.dot){const [si,fr]=o.dot;if(fr>0)s+=`<circle cx="${fx(fr)}" cy="${sy(si)}" r="15" fill="${STR[si].col}" stroke="#fff" stroke-width="3" class="pulse"/><text x="${fx(fr)}" y="${sy(si)+6}" class="fg">${fr}</text>`;else s+=`<circle cx="${X0+FW*4-10}" cy="${sy(si)}" r="0"/>`}
+ return s+"</svg>"}
+function wiggle(el,si){const ln=el.querySelector(`[data-str="${si}"]`);if(!ln)return;ln.classList.remove("wig");void ln.getBoundingClientRect();ln.classList.add("wig")}
+function confetti(){const c=document.createElement("div");c.className="confetti";const cols=STR.map(s=>s.col);for(let i=0;i<36;i++){const p=document.createElement("i");p.style.cssText=`left:${Math.random()*100}%;background:${cols[i%6]};animation-delay:${Math.random()*0.5}s;animation-duration:${1.6+Math.random()*1.2}s;transform:rotate(${Math.random()*360}deg)`;c.appendChild(p)}document.body.appendChild(c);setTimeout(()=>c.remove(),3200)}
+
+/* ---------- map ---------- */
+const view=$("#view");let stopLevel=null;
+function home(){stopLevel&&stopLevel();stopLevel=null;document.body.className="map";const sk=streak(),cur=LEVELS.findIndex((l,i)=>open(i)&&!S.stars[l.id]);
+ view.innerHTML=`<header class="top"><span class="pill">⭐ ${totalStars()}</span>${sk?`<span class="pill">🔥 ${sk} ${sk===1?"dagur":"dagar"}</span>`:""}<button class="pill btn" id="bk">📒 ${S.stickers.length}</button></header>
+ <div class="hero">${PLOKKI}<div class="bubble">${totalStars()?"Hæ aftur! Spilum!":"Hæ! Ég heiti Plokki. Spilum á gítar!"}</div></div>
+ <div class="path">${LEVELS.map((l,i)=>{const o=open(i),st=S.stars[l.id]||0;return `${l.g?`<h2>${esc(l.g)}</h2>`:""}<button class="node ${o?"":"lock"} ${i===cur?"cur":""} ${st?"done":""}" data-i="${i}" style="--x:${[0,34,0,-34][i%4]}px" ${o?"":"disabled"} aria-label="${esc(l.t)}"><span class="ic">${o?l.ic:"🔒"}</span><span class="nm">${esc(l.t)}</span><span class="stars">${[1,2,3].map(k=>`<i class="${st>=k?"on":""}">★</i>`).join("")}</span></button>`}).join("")}</div>
+ <p class="foot"><a href="#foreldrar">Fyrir foreldra</a></p>`;
+ view.querySelectorAll(".node").forEach(b=>b.onclick=()=>{location.hash="bord-"+LEVELS[+b.dataset.i].id});$("#bk").onclick=()=>{location.hash="limmidar"};
+ const c=view.querySelector(".node.cur");if(c)setTimeout(()=>c.scrollIntoView({block:"center",behavior:"smooth"}),150)}
+function stickers(){document.body.className="map";view.innerHTML=`<header class="top"><button class="pill btn" id="bk">← Kort</button><span class="pill">📒 ${S.stickers.length} / ${LEVELS.length}</span></header><h1 class="ttl">Límmiðabókin mín</h1><div class="book">${LEVELS.map(l=>{const has=S.stickers.includes(l.id);return `<div class="stk ${has?"":"no"}"><span>${has?l.st[0]:"❔"}</span><small>${has?esc(l.st[1]):""}</small></div>`}).join("")}</div>`;$("#bk").onclick=()=>{location.hash=""}}
+
+/* ---------- playing a level ---------- */
+function play(i){const lv=LEVELS[i];if(!lv||!open(i)){location.hash="";return}stopLevel&&stopLevel();document.body.className="play";let un=null,alive=true,timers=[],raf=0;
+ const after=(f,ms)=>timers.push(setTimeout(()=>{if(alive)f()},ms));
+ stopLevel=()=>{alive=false;un&&un();un=null;timers.forEach(clearTimeout);cancelAnimationFrame(raf)};
+ view.innerHTML=`<header class="top"><button class="pill btn" id="x" aria-label="Til baka">✕</button><div class="bar"><i id="pg"></i></div><span class="pill" id="cnt"></span></header>
+ <div class="hero small">${PLOKKI}<div class="bubble" id="say"></div></div><div id="stage"></div><div id="ribbon"></div><div class="cta"><button class="big" id="go"></button><button class="ghost" id="alt" hidden></button></div>`;
+ $("#x").onclick=()=>{location.hash=""};
+ const say=(t,si)=>{$("#say").innerHTML=(si!=null?`<span class="chip" style="--c:${STR[si].col}">${STR[si].n}</span>`:"")+esc(t)},stage=$("#stage"),go=$("#go"),alt=$("#alt"),prog=(a,b)=>{$("#pg").style.width=Math.round(100*a/b)+"%";$("#cnt").textContent=a+"/"+b};
+ const btn=(t,f,cls)=>{go.textContent=t;go.onclick=f;go.className="big "+(cls||"");go.hidden=!t},altBtn=(t,f)=>{alt.textContent=t||"";alt.onclick=f||null;alt.hidden=!t};
+ const good=()=>{ding();const p=view.querySelector(".plokki");p&&(p.classList.remove("hop"),void p.getBoundingClientRect(),p.classList.add("hop"))};
+ function finish(stars,note){stopLevel();stopLevel=null;const first=!S.stars[lv.id];S.stars[lv.id]=Math.max(S.stars[lv.id]||0,stars);const newSt=!S.stickers.includes(lv.id);if(newSt)S.stickers.push(lv.id);S.days[today()]=(S.days[today()]||0)+1;save();fanfare();confetti();
+  const nx=LEVELS[i+1],enough=S.days[today()]>=3;
+  view.innerHTML=`<div class="win"><div class="winstars">${[1,2,3].map(k=>`<i class="${stars>=k?"on":""}" style="animation-delay:${k*0.25}s">★</i>`).join("")}</div><h1>${stars===3?"Frábært!":stars===2?"Vel gert!":"Flott!"}</h1>${newSt?`<div class="newst"><span>${lv.st[0]}</span><small>Nýr límmiði: ${esc(lv.st[1])}</small></div>`:""}
+  ${PLOKKI}<p class="winmsg">${enough?"Nóg í dag! 🌙 Sjáumst á morgun.":note||""}</p><div class="cta">${nx&&!enough?`<button class="big" id="nx">Áfram →</button>`:`<button class="big" id="hm">Kort</button>`}<button class="ghost" id="ag">Aftur</button>${nx&&enough?`<button class="ghost" id="nx">Spila meira</button>`:nx?`<button class="ghost" id="hm">Kort</button>`:""}</div></div>`;
+  const q=id=>view.querySelector("#"+id);q("nx")&&(q("nx").onclick=()=>{location.hash="bord-"+nx.id});q("hm")&&(q("hm").onclick=()=>{location.hash=""});q("ag").onclick=()=>play(i)}
+ const starsFor=(miss,a,b)=>miss<=a?3:miss<=b?2:1;
+
+ /* any string, N times */
+ function anyGame(){let n=0;const N=lv.n;stage.innerHTML=neckSVG();say(lv.say);prog(0,N);
+  const hit=si=>{n++;prog(n,N);stage.innerHTML=neckSVG({lit:[si]});wiggle(stage,si);good();say(`Strengur ${STR[si].n}!`);if(n>=N)after(()=>finish(3),600)};
+  btn("Byrja",async()=>{const ok=await startMic();if(!alive)return;if(ok){btn("");say(lv.say);un=hear(E.OPEN,si=>hit(si))}else{say("Plokkaðu streng og ýttu svo");btn("Búið ✓",()=>hit(Math.floor(Math.random()*6)))}})}
+
+ /* pluck the string that is asked for */
+ function stringGame(){let seq=lv.seq;if(!seq){seq=[];let prev=-1;for(let k=0;k<lv.n;k++){let s;do{s=lv.pool[Math.floor(Math.random()*lv.pool.length)]}while(s===prev&&lv.pool.length>1);seq.push(s);prev=s}}
+  let k=0,miss=0,help=false;const N=seq.length;
+  const show=()=>{const si=seq[k];prog(k,N);stage.innerHTML=neckSVG(lv.show||help?{lit:[si]}:{});say(lv.show||help?(si===0&&lv.id==="thykkur"?"Þykkasti strengurinn":si===5&&lv.id==="thykkur"?"Þynnsti strengurinn":"Plokkaðu þennan"):"Hvar er hann?",si)};
+  const right=()=>{wiggle(stage,seq[k]);good();k++;help=false;if(k>=N){prog(N,N);after(()=>finish(starsFor(miss,1,3)),500)}else after(show,450)};
+  const wrong=si=>{miss++;oops();help=true;say(`Úps! Þetta var ${STR[si].n}. Reyndu`,seq[k]);stage.innerHTML=neckSVG({lit:[seq[k]]});stage.classList.remove("shake");void stage.offsetWidth;stage.classList.add("shake")};
+  stage.innerHTML=neckSVG();say(lv.say);prog(0,N);
+  btn("Byrja",async()=>{const ok=await startMic();if(!alive)return;show();if(ok){btn("");un=hear(E.OPEN,si=>{if(si===seq[k])right();else wrong(si)})}else btn("Búið ✓",right)})}
+
+ /* pluck on the beat */
+ function beatGame(){const N=lv.beats,dt=60/lv.bpm,si=lv.si;let t0=0,hits=new Array(N).fill(false),started=false;
+  const stones=()=>`<div class="stones">${hits.map((h,j)=>`<i data-b="${j}" class="${h?"hit":""}"></i>`).join("")}</div>`;
+  stage.innerHTML=neckSVG({lit:[si]})+stones();say(lv.say);prog(0,N);
+  const tap=t=>{if(!started)return;const j=Math.round((t-t0)/dt);if(j<0||j>=N||hits[j])return;if(Math.abs(t-(t0+j*dt))>Math.min(0.2,dt*0.34))return;hits[j]=true;const el=stage.querySelector(`[data-b="${j}"]`);el&&el.classList.add("hit");wiggle(stage,si);prog(hits.filter(Boolean).length,N)};
+  btn("Byrja",async()=>{const ok=await startMic();if(!alive)return;const c=E.ac();t0=c.currentTime+0.5+4*dt;for(let b=-4;b<N;b++)click(0.5+(b+4)*dt,b<0||b%4===0);started=true;
+   if(ok){btn("");un=(()=>{const f=o=>tap(o.t-(L.lat||0.03)),a=L.on_("onset",f),b=L.on_("weak",f);return()=>{a();b()}})()}else{say("Smelltu í takt!");btn("🥁",()=>{},"drum");go.onpointerdown=()=>tap(E.now()-0.02)}
+   let last=-9;const loop=()=>{if(!alive)return;const j=Math.floor((E.now()-t0)/dt+0.5);if(j!==last){last=j;if(j<0)say(String(j+5));else if(j===0)say("Nú!");stage.querySelectorAll(".stones i").forEach((el,q)=>el.classList.toggle("now",q===j));const p=view.querySelector(".plokki");if(p&&j>=0&&j<N){p.classList.remove("hop");void p.getBoundingClientRect();p.classList.add("hop")}}
+    if(E.now()>t0+N*dt+0.3){const h=hits.filter(Boolean).length;finish(h>=N*0.8?3:h>=N*0.5?2:1,`${h} af ${N} í takt`);return}raf=requestAnimationFrame(loop)};loop()})}
+
+ /* notes one at a time: the game waits for the right note */
+ function noteGame(tune,isSong){const N=tune.length,set=[...new Set(tune.map(x=>x[0]))];let k=0,miss=0,listening=false;
+  const ribbon=()=>{$("#ribbon").innerHTML=`<div class="rib">${tune.slice(k,k+7).map((x,j)=>{const [s,f]=NOTE[x[0]];return `<span class="nb ${j===0?"cur":""}" style="--c:${STR[s].col}">${f}<small>${IS[x[0]]}</small></span>`}).join("")}</div>`};
+  const show=()=>{const [s,f]=NOTE[tune[k][0]];prog(k,N);stage.innerHTML=neckSVG({lit:[s],dot:[s,f]});ribbon();say(f===0?`Opinn strengur ${STR[s].n}`:`Fingur ${f} · band ${f} · strengur ${STR[s].n}`)};
+  const right=()=>{wiggle(stage,NOTE[tune[k][0]][0]);if(isSong){pluckSilent()}else good();k++;if(k>=N){prog(N,N);$("#ribbon").innerHTML="";after(()=>finish(starsFor(miss,2,6)),500)}else show()};
+  const pluckSilent=()=>{const p=view.querySelector(".plokki");p&&(p.classList.remove("hop"),void p.getBoundingClientRect(),p.classList.add("hop"))};
+  const wrong=()=>{miss++;stage.classList.remove("shake");void stage.offsetWidth;stage.classList.add("shake")};
+  const begin=async()=>{const ok=await startMic();if(!alive)return;listening=true;altBtn("");show();if(ok){btn("");un&&un();un=hear(set.map(freqOf),j=>{if(!listening)return;if(set[j]===tune[k][0])right();else wrong()})}else btn("Búið ✓",right)};
+  const demo=()=>{E.ac();const bt=60/(lv.bpm||90);let t=0.15;listening=false;tune.forEach(x=>{pluckS(freqOf(x[0]),t,x[1]*bt*0.95);t+=x[1]*bt});deaf(t+0.3);say("Hlustaðu 👂");btn("");altBtn("");let q=0,acc=0.15;tune.forEach((x,j)=>{after(()=>{const [s,f]=NOTE[x[0]];stage.innerHTML=neckSVG({lit:[s],dot:[s,f]});$("#ribbon").innerHTML=`<div class="rib">${tune.slice(j,j+7).map((y,m)=>{const [s2,f2]=NOTE[y[0]];return `<span class="nb ${m===0?"cur":""}" style="--c:${STR[s2].col}">${f2}<small>${IS[y[0]]}</small></span>`}).join("")}</div>`},acc*1000);acc+=x[1]*bt});after(intro,(t+0.2)*1000)};
+  const intro=()=>{k=0;stage.innerHTML=neckSVG();$("#ribbon").innerHTML="";ribbon();say(isSong?lv.t:lv.say);prog(0,N);btn("Byrja",begin);altBtn(isSong?"👂 Hlusta fyrst":"",isSong?demo:null)};
+  intro()}
+
+ if(lv.kind==="any")anyGame();else if(lv.kind==="strings")stringGame();else if(lv.kind==="beat")beatGame();else if(lv.kind==="notes")noteGame(T(lv.seq),false);else noteGame(TUNES[lv.tune],true)}
+
+/* ---------- tuner (for the parent) ---------- */
+function tunerWidget(el,o){o=o||{};const NAMES=["E","A","D","G","H","E"],NUM=[6,5,4,3,2,1],FULL=["djúpa E","A","D","G","H","háa E"],OPEN=E.OPEN;
+ el.innerHTML=`<div class="tuner"><div class="tstr">${NAMES.map((n,i)=>`<button data-s="${i}" aria-label="Strengur ${NUM[i]}"><b>${n}</b><small>${NUM[i]}</small></button>`).join("")}</div>
+ <div class="tface"><div class="tnote" data-n>&nbsp;</div><div class="tcents"><b data-c>&nbsp;</b><small data-cu></small></div></div>
+ <div class="gauge" aria-hidden="true"><div class="gz"></div>${[-40,-30,-20,-10,10,20,30,40].map(c=>`<i style="left:${50+c}%"></i>`).join("")}<b class="gc"></b><div class="needle" data-nd></div></div>
+ <div class="row small mute" style="justify-content:space-between"><span>♭ of lágt</span><span data-hz></span><span>of hátt ♯</span></div>
+ <div class="tmsg" data-m>Ýttu á byrja og plokkaðu einn streng</div><div class="small mute" data-sub style="text-align:center;min-height:1.4em">&nbsp;</div>
+ <div class="row" style="margin-top:10px;${o.embed?"display:none":""}"><button class="pri" data-go style="min-height:52px;flex:1">🎙 Byrja</button></div>
+ <p class="small mute" data-mode style="margin:8px 0 0;text-align:center">Tækið finnur strenginn sjálft. Ýttu á bókstaf til að halda einum streng.</p></div>`;
+ const q=s=>el.querySelector(s),root=q(".tuner"),btns=[...el.querySelectorAll("[data-s]")],nd=q("[data-nd]");
+ let un=[],lock=null,cur=-1,sm=0,h3=[],cand=-1,candN=0,lastGood=0,lastT=0,okT=0,isOk=false,tuned=new Set(),rmsH=[],pluckT=-9,pos=0,raf=0,on=false,shown=false;
+ const mark=()=>btns.forEach((b,j)=>{b.classList.toggle("cur",j===cur);b.classList.toggle("done",tuned.has(j));b.classList.toggle("lock",j===lock)});
+ const idleMsg=()=>!on?"Ýttu á byrja og plokkaðu einn streng":lock===null?"Plokkaðu streng":`Plokkaðu ${FULL[lock]} strenginn`;
+ function idle(){cur=-1;h3=[];cand=-1;candN=0;okT=0;isOk=false;shown=false;root.classList.remove("tin","live");q("[data-n]").textContent=lock!==null?NAMES[lock]:"\u00a0";q("[data-c]").innerHTML="&nbsp;";q("[data-cu]").textContent="";q("[data-m]").textContent=idleMsg();q("[data-hz]").textContent="";mark()}
+ btns.forEach((b,i)=>b.onclick=()=>{lock=lock===i?null:i;q("[data-mode]").textContent=lock===null?"Tækið finnur strenginn sjálft. Ýttu á bókstaf til að halda einum streng.":`Fastur á streng ${NUM[lock]}. Ýttu aftur til að losa.`;idle()});
+ const cents=(f,i)=>1200*Math.log2(f/OPEN[i]);
+ function place(f){if(lock!==null){let c=cents(f,lock);while(c>600)c-=1200;while(c<-600)c+=1200;return[lock,c]}
+  let bi=0,bc=1e9;OPEN.forEach((_,i)=>{const c=cents(f,i);if(Math.abs(c)<Math.abs(bc)){bc=c;bi=i}});
+  /* a ringing string can read as its own octave or twelfth once the fundamental fades: keep it on the string we were following */
+  if(cur>=0&&bi!==cur&&E.now()-pluckT>0.35){for(const m of [2,3]){const c=1200*Math.log2(f/(OPEN[cur]*m));if(Math.abs(c-sm)<45)return[cur,c]}}
+  if(Math.abs(bc)>120){for(let i=0;i<6;i++){const c=1200*Math.log2(f/(OPEN[i]*2));if(Math.abs(c)<45)return[i,c]}}
+  return[bi,bc]}
+ function onPitch(p){const now=E.now(),dt=Math.min(0.1,lastT?now-lastT:0.03);lastT=now;
+  if(p){rmsH.push(p.rms);if(rmsH.length>12)rmsH.shift();if(rmsH.length>4&&p.rms>rmsH[rmsH.length-4]*1.6)pluckT=now}
+  if(!p||p.conf<0.93){if(cur>=0&&now-lastGood>0.45)root.classList.remove("live");if(cur>=0&&now-lastGood>3){idle()}return}
+  const [s,c]=place(p.f);
+  if(s!==cur){if(s===cand&&Math.abs(c-h3[h3.length-1])<25)candN++;else{cand=s;candN=1}h3=[c];if(candN<2)return;cur=s;sm=c;h3=[c];okT=0;isOk=false;cand=-1;candN=0;mark()}
+  else{cand=-1;candN=0;h3.push(c);if(h3.length>3)h3.shift();const m=median(h3),d=m-sm;sm+=(Math.abs(d)>12?0.6:0.3)*d}
+  lastGood=now;shown=true;root.classList.add("live");
+  isOk=Math.abs(sm)<=(isOk?6:4);okT=isOk?okT+dt:Math.max(0,okT-dt*2);
+  if(okT>=0.4&&!tuned.has(cur)){tuned.add(cur);mark();try{navigator.vibrate&&navigator.vibrate(40)}catch(e){}if(tuned.size===6&&o.onAll)o.onAll()}
+  const r=Math.round(sm),nxt=[0,1,2,3,4,5].find(i=>!tuned.has(i));root.classList.toggle("tin",isOk);q("[data-n]").textContent=NAMES[cur];q("[data-c]").textContent=(r>0?"+":r<0?"−":"")+Math.abs(r);q("[data-cu]").textContent="sent";
+  q("[data-m]").textContent=isOk?"Rétt stillt ✓":sm<0?(sm<-60?"Allt of lágt: herða meira":"Of lágt: herða"):(sm>60?"Allt of hátt: slaka meira":"Of hátt: slaka");
+  q("[data-sub]").textContent=isOk&&tuned.has(cur)?(nxt===undefined?"Allir sex strengir eru rétt stilltir":`Næst: strengur ${NUM[nxt]}`):Math.abs(sm)>110&&lock===null?"Rangur strengur? Ýttu á bókstafinn hans.":"\u00a0";
+  q("[data-hz]").textContent=`${p.f.toFixed(1)} Hz · á að vera ${OPEN[cur].toFixed(1)}`}
+ const paint=()=>{if(!on)return;const tgt=shown&&cur>=0?Math.max(-50,Math.min(50,sm)):0;pos+=(tgt-pos)*0.3;nd.style.left=(50+pos)+"%";raf=requestAnimationFrame(paint)};
+ const stop=()=>{if(!on)return;on=false;un.forEach(f=>f());un=[];cancelAnimationFrame(raf);q("[data-go]").textContent="🎙 Byrja";idle()};
+ const begin=()=>{on=true;q("[data-go]").textContent="Stoppa";idle();un.push(L.on_("pitch",onPitch));paint()};
+ q("[data-go]").onclick=async()=>{if(on){stop();return}if(!(await micReady()))return;begin()};
+ if(L&&L.on)begin();
+ return stop}
+
+
+/* ---------- parents ---------- */
+function parents(){stopLevel&&stopLevel();document.body.className="map";view.innerHTML=`<header class="top"><button class="pill btn" id="bk">← Kort</button></header><h1 class="ttl">Fyrir foreldra</h1>
+ <div class="card"><h2>Stilla gítarinn</h2><p>Leikirnir hlusta á tóninn, svo gítarinn þarf að vera rétt stilltur. Stilltu hann áður en barnið byrjar.</p><div id="tw"></div></div>
+ <div class="card"><h2>Góð ráð</h2><ul><li>Fimm mínútur á dag er nóg. Appið stingur upp á hléi eftir þrjú borð.</li><li>Sittu hjá barninu fyrstu skiptin og lestu fyrirmælin upphátt.</li><li>Síminn á að liggja nálægt gítarnum, um hálfan metra frá.</li><li>Tölurnar á myndinni: strengur 6 er þykkastur, strengur 1 þynnstur. Talan í punktinum er bæði band og fingur.</li><li>Ef hljóðneminn virkar ekki birtist hnappurinn „Búið“ og barnið ýtir sjálft þegar það hefur spilað.</li></ul></div>
+ <div class="card"><h2>Byrja upp á nýtt</h2><p>Eyðir stjörnum og límmiðum á þessu tæki.</p><button class="ghost" id="rs">Eyða öllu</button></div>`;
+ $("#bk").onclick=()=>{location.hash=""};const st=tunerWidget($("#tw"));stopLevel=st;
+ $("#rs").onclick=()=>{const b=$("#rs");if(b.dataset.sure){S={v:1,stars:{},stickers:[],days:{}};save();location.hash=""}else{b.dataset.sure=1;b.textContent="Ertu viss? Ýttu aftur"}}}
+
+function route(){const h=decodeURIComponent(location.hash.slice(1));scrollTo(0,0);if(h.startsWith("bord-"))play(LEVELS.findIndex(l=>l.id===h.slice(5)));else if(h==="limmidar")stickers();else if(h==="foreldrar")parents();else home()}
+addEventListener("hashchange",route);route();
+window.GKT={get S(){return S},L,E,hear};
+})();

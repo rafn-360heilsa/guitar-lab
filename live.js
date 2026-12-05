@@ -85,10 +85,12 @@ L.calibrate=async()=>{await L.start();L.cal=true;try{const c=E.ac(),times=[],got
  await new Promise(r=>setTimeout(r,(0.6+8*0.45+0.4)*1000));off();const lags=[];times.forEach(t=>{const m=got.filter(g=>g>t-0.02&&g<t+0.4).sort((a,b)=>a-b)[0];if(m!=null)lags.push(m-t)});
  lags.sort((a,b)=>a-b);if(lags.length>=6&&lags[lags.length-2]-lags[1]<0.02){L.lat=lags[lags.length>>1];return{ok:true,lat:L.lat}}L.lat=(c.outputLatency||0.02)+(c.baseLatency||0.01)+0.012;return{ok:false,lat:L.lat}}finally{L.cal=false}};
 /* Energy near the first harmonics of f0 in the most recent audio, plus the total: used to check single strings inside a held chord. */
-L.probe=(f0s)=>{const dec=Math.max(1,Math.round(sr/12000)),n=4096,fs=sr/dec;if(!L.on||writeAbs<n*dec)return null;const raw=slice(writeAbs-n*dec,n*dec),re=new Float32Array(n),im=new Float32Array(n);
+L.probe=(f0s,o)=>{o=o||{};const dec=Math.max(1,Math.round(sr/12000)),n=o.n||4096,fs=sr/dec;if(!L.on||writeAbs<n*dec)return null;const raw=slice(writeAbs-n*dec,n*dec),re=new Float32Array(n),im=new Float32Array(n);
  for(let i=0;i<n;i++){let v=0;for(let j=0;j<dec;j++)v+=raw[i*dec+j];re[i]=v/dec*(0.5-0.5*Math.cos(2*Math.PI*i/(n-1)))}fftIn(re,im);
  const P=k=>re[k]*re[k]+im[k]*im[k],hz=fs/n;let tot=0;const lo=Math.floor(70/hz),hi=Math.min(n/2-2,Math.floor(3500/hz));for(let k=lo;k<hi;k++)tot+=P(k);
- const e=f0s.map(f0=>{let s=0;for(let h=1;h<=4;h++){const f=f0*h,k=Math.round(f/hz),w=Math.max(1,Math.ceil(f*0.015/hz));if(k+w<hi)for(let q=k-w;q<=k+w;q++)s+=P(q)}return s});return{tot,e,t:writeAbs/sr}};
+ /* eh: energy at each of the first four harmonics of every f0 (so a caller can tell which note gained energy, even while other strings ring) */
+ const eh=f0s.map(f0=>{const a=[0,0,0,0];for(let h=1;h<=4;h++){const f=f0*h,k=Math.round(f/hz),w=o.tol?Math.max(1,Math.round(f*o.tol/hz)):Math.max(1,Math.ceil(f*0.015/hz));if(k+w<hi)for(let q=k-w;q<=k+w;q++)a[h-1]+=P(q)}return a});
+ return{tot,e:eh.map(a=>a[0]+a[1]+a[2]+a[3]),eh,t:writeAbs/sr}};
 L._emit=emit;
 L.ensure=async()=>{if(L.on)return true;await L.start();return true};
 root.GLL=L;
