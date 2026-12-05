@@ -67,6 +67,7 @@ const RUNGS = [
 ];
 /* Songs in learning order. bpm is the record's tempo on this chart's grid (approximate). need = rung that unlocks level 3.
    secs: each section's chord cycle (bars), how many bars it runs (len), bars per lyric line (bpl, a number or a list), inst = no singing.
+   sheet = built-in lyrics, only for traditional public-domain songs; his own pasted sheet wins.
    form: the song from start to finish, by section name. The play-along follows form; loops and the daily session use the cycles.
    Forms are a faithful outline of the record, not a transcription: lengths are rounded to whole lines. */
 const SONGS = [
@@ -119,7 +120,13 @@ const SONGS = [
   chords:["Em7","G (anchor)","Dsus4","A7sus4","Cadd9"],pairs:[["Em7","G (anchor)"],["G (anchor)","Dsus4"],["Dsus4","A7sus4"],["Cadd9","Dsus4"]],
   secs:[{n:"Intro",bars:[["Em7"],["G (anchor)"],["Dsus4"],["A7sus4"]],len:8,inst:true},{n:"Verse",bars:[["Em7"],["G (anchor)"],["Dsus4"],["A7sus4"]],len:16,bpl:4},{n:"Pre-chorus",bars:[["Cadd9"],["Dsus4"],["Em7"],["Em7"],["Cadd9"],["Dsus4"],["Em7"],["Em7"],["Cadd9"],["Dsus4"],["Em7"],["Em7"],["Cadd9"],["Dsus4"],["A7sus4"],["A7sus4"]],len:16,bpl:4},{n:"Chorus",bars:[["Cadd9"],["Em7"],["G (anchor)"],["Em7"]],len:16,bpl:4}],
   form:["Intro","Verse","Pre-chorus","Verse","Pre-chorus","Chorus","Chorus"],
-  tip:"Ring and pinky never move. The strum here is a simpler stand-in for the record's."}
+  tip:"Ring and pinky never move. The strum here is a simpler stand-in for the record's."},
+ {id:"jolasveinar",t:"Jólasveinar ganga um gólf",a:"Friðrik Bjarnason",capo:0,bpm:160,pat:"r3",need:"r3",
+  chords:["Am","E7","Dm","C"],pairs:[["Am","E7"],["Dm","E7"],["Am","Dm"],["C","Dm"]],
+  secs:[{n:"Verse",bars:[["Am"],["E7"],["Am"],["E7"],["Dm"],["E7"],["Am"],["E7","Am"]],len:8,bpl:2},{n:"Chorus",bars:[["Am"],["Dm"],["C"],["Dm"],["E7"],["Am"],["E7","Am"]],len:7,bpl:[3,2,2]}],
+  form:["Verse","Chorus","Chorus","Verse","Chorus","Chorus"],
+  sheet:"[Verse]\nAm           E7\nJólasveinar ganga um gólf\n    Am              E7\nmeð gylltan staf í hendi.\nDm            E7\nMóðir þeirra sópar gólf\n   Am            E7   Am\nog flengir þá með vendi.\n\n[Chorus]\nAm         Dm          C\nUpp á stól stendur mín kanna,\nDm         E7\nníu nóttum fyrir jól\n    Am         E7  Am\nþá kem ég til manna.\n\n[Chorus]\nAm         Dm          C\nUpp á stól stendur mín kanna,\nDm         E7\nníu nóttum fyrir jól\n    Am         E7  Am\nþá kem ég til manna.\n\n[Verse]\nAm           E7\nJólasveinar ganga um gólf\n    Am              E7\nmeð gylltan staf í hendi.\nDm            E7\nMóðir þeirra sópar gólf\n   Am            E7   Am\nog flengir þá með vendi.\n\n[Chorus]\nAm         Dm          C\nUpp á stól stendur mín kanna,\nDm         E7\nníu nóttum fyrir jól\n    Am         E7  Am\nþá kem ég til manna.\n\n[Chorus]\nAm         Dm          C\nUpp á stól stendur mín kanna,\nDm         E7\nníu nóttum fyrir jól\n    Am         E7  Am\nþá kem ég til manna.",
+  tip:"A quick march in 2/4: each bar here is one step of the march, counted 1-2-3-4 fast. The last bar of each half is E7 then Am, two strums."}
 ];
 const LEVELS = [null,
   {n:"Level 1",d:"One strum per chord"},

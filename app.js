@@ -510,7 +510,7 @@ const SPEED_MIN=50,SPEED_MAX=100;
 const CLKL={all:"🔔 Click: every beat",alt:"🔔 Click: every other bar",off:"🔕 Click: off"},FDL=["Lane: everything","Lane: chord names only","Lane: part names only"];
 const pa=id=>{S.pa=S.pa||{};return S.pa[id]||(S.pa[id]={best:{},runs:0})};
 const pracSecs=s=>{const seen=new Set();return s.secs.filter(x=>!x.inst).concat(s.secs.filter(x=>x.inst)).filter(x=>{const k=JSON.stringify(x.bars);if(seen.has(k))return false;seen.add(k);return true})};
-function songTimeline(s){const txt=(S.sheets||{})[s.id];let sh=null;if(txt&&!s.inst){try{sh=GLS.prepare(s,txt)}catch(e){sh=null}}
+function songTimeline(s){const txt=(S.sheets||{})[s.id]||s.sheet;let sh=null;if(txt&&!s.inst){try{sh=GLS.prepare(s,txt)}catch(e){sh=null}}
  let tl=GLS.buildTimeline(s,sh);if(!tl.bars.length)tl=GLS.buildTimeline(s,null);tl.sheet=sh;return tl}
 const stars=p=>p>=92?3:p>=80?2:p>=60?1:0;
 const starTxt=n=>"★★★".slice(0,n)+"☆☆☆".slice(0,3-n);
@@ -535,7 +535,7 @@ function missingStars(){const out=[];SONGS.forEach(s=>{const p=pa(s.id);if(!p.ru
 
 function songsView(){nav("songs");mode(false);setCTA(null);const f=focusSong();
  view.innerHTML=`<h1>Your songs</h1><p class="line">Play any song from start to finish. The chords come to you in time, with your own lyrics underneath.</p>${window.GLM?`<a class="card song" href="#jam" style="margin:10px 0"><span><b>🎸 Jam</b><br><span class="small mute">A band loops the chords. Play anything. No score.</span></span><span class="mute">▶</span></a>`:""}<div class="songs">${SONGS.map((s,i)=>{const p=pa(s.id),bs=Object.values(p.best||{}),avg=bs.length?Math.round(bs.reduce((a,b)=>a+b,0)/bs.length):null;
-  return `<a class="card song" href="#song-${s.id}"><span><b>${esc(s.t)}</b>${s===f?` <span class="chip" style="border-color:var(--hot)">Next up</span>`:""}<br><span class="small mute">${esc(s.a)}${s.capo?" · capo "+s.capo:""} · ${s.chords.length} chords${(S.sheets||{})[s.id]?" · 🎤 your lyrics":s.inst?" · no singing":""}${window.GLM&&GLM.learned(s.id)?" · 🧠 by heart":""}</span></span><span class="small" style="text-align:right">${avg!=null?`<span class="stars">${starTxt(stars(avg))}</span><br><span class="mute">${avg}%</span>`:`<span class="mute">▶</span>`}</span></a>`}).join("")}</div>`}
+  return `<a class="card song" href="#song-${s.id}"><span><b>${esc(s.t)}</b>${s===f?` <span class="chip" style="border-color:var(--hot)">Next up</span>`:""}<br><span class="small mute">${esc(s.a)}${s.capo?" · capo "+s.capo:""} · ${s.chords.length} chords${(S.sheets||{})[s.id]?" · 🎤 your lyrics":s.sheet?" · 🎤 lyrics included":s.inst?" · no singing":""}${window.GLM&&GLM.learned(s.id)?" · 🧠 by heart":""}</span></span><span class="small" style="text-align:right">${avg!=null?`<span class="stars">${starTxt(stars(avg))}</span><br><span class="mute">${avg}%</span>`:`<span class="mute">▶</span>`}</span></a>`}).join("")}</div>`}
 
 let curSong=null;
 function songView(id){nav("songs");mode(false);const s=song(id);if(!s)return songsView();curSong=id;const tl=songTimeline(s),p=pa(s.id),lv=S.paLvl&&S.paLvl[id]||songGoal(s);
@@ -565,7 +565,7 @@ function songView(id){nav("songs");mode(false);const s=song(id);if(!s)return son
  if(nx>=0)setCTA(`▶ Step ${nx+1}: ${steps[nx].t}`,steps[nx].run,{sec:"Play the whole song (scored)",secFn:playIt});else setCTA("▶ Play the song (scored)",playIt)}
 
 /* ---------- your lyrics: paste once, see what the app understood ---------- */
-function sheetCard(el,s){const txt=(S.sheets||{})[s.id]||"";const find=`https://www.ultimate-guitar.com/search.php?search_type=title&value=${encodeURIComponent(s.t+" "+s.a)}`;
+function sheetCard(el,s){const own=(S.sheets||{})[s.id]||"",txt=own||s.sheet||"";const find=`https://www.ultimate-guitar.com/search.php?search_type=title&value=${encodeURIComponent(s.t+" "+s.a)}`;
  const readout=v=>{if(!v.trim())return`<p class="small mute">Nothing pasted yet.</p>`;const sh=GLS.prepare(s,v),tl=GLS.buildTimeline(s,sh),sm=GLS.summary(s,sh,tl);const m=[];
   if(!tl.lines.length)m.push(`<p class="bad">I couldn't find any lyric lines in that. Paste the words, with or without the chords above them.</p>`);
   else m.push(`<p class="ok">✓ I read <b>${sm.lines} lines</b> in ${esc(sm.parts)}.</p>`);
@@ -575,7 +575,7 @@ function sheetCard(el,s){const txt=(S.sheets||{})[s.id]||"";const find=`https://
   return m.join("")};
  const edit=()=>{el.innerHTML=`<div class="card"><p class="small" style="margin:0 0 8px"><b>1.</b> <a href="${find}" target="_blank" rel="noopener">Find the song on a chord site</a>, select the words and chords, and copy.<br><b>2.</b> Tap in the box below, then tap <b>Paste</b>.</p>
   <textarea data-tx rows="9" style="width:100%;font-family:ui-monospace,Menlo,monospace;font-size:14px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);padding:8px" placeholder="Paste here. Chords on the line above the words, or [Am] inside the words, or just the words.">${esc(txt)}</textarea>
-  <div class="row" style="margin-top:6px"><button data-pc>Paste from clipboard</button>${txt?`<button data-rm>Remove</button>`:""}</div><div data-ro style="margin-top:8px">${readout(txt)}</div>
+  <div class="row" style="margin-top:6px"><button data-pc>Paste from clipboard</button>${own?`<button data-rm>${s.sheet?"Back to the built-in lyrics":"Remove"}</button>`:""}</div><div data-ro style="margin-top:8px">${readout(txt)}</div>
   <div class="row" style="margin-top:8px"><button class="pri" data-sv>Save lyrics</button>${txt?`<button data-cx>Cancel</button>`:""}</div><p class="small mute" style="margin-top:6px">Saved to your own account only. The app never shares it.</p></div>`;
   const ta=el.querySelector("[data-tx]"),ro=el.querySelector("[data-ro]");let t=0;ta.oninput=()=>{clearTimeout(t);t=setTimeout(()=>ro.innerHTML=readout(ta.value),250)};
   ta.addEventListener("paste",()=>setTimeout(()=>ro.innerHTML=readout(ta.value),60));
@@ -584,7 +584,7 @@ function sheetCard(el,s){const txt=(S.sheets||{})[s.id]||"";const find=`https://
   el.querySelector("[data-sv]").onclick=()=>{const v=ta.value.slice(0,20000).trimEnd();S.sheets=S.sheets||{};if(v.trim())S.sheets[s.id]=v;else delete S.sheets[s.id];save();songView(s.id)};
   const cx=el.querySelector("[data-cx]");if(cx)cx.onclick=()=>sheetCard(el,s);const rm=el.querySelector("[data-rm]");if(rm)rm.onclick=()=>{delete S.sheets[s.id];save();songView(s.id)}};
  if(!txt){el.innerHTML=`<p class="small mute" style="margin:0 0 8px">The app doesn't come with lyrics. Paste them in once and they appear under the chords as you play, with the word you're on lit up.</p><button data-add class="pri">Add lyrics</button>`;el.querySelector("[data-add]").onclick=edit;return}
- el.innerHTML=`<div class="card">${readout(txt)}<div class="row" style="margin-top:8px"><button data-ed>Edit lyrics</button></div></div>`;el.querySelector("[data-ed]").onclick=edit}
+ el.innerHTML=`<div class="card">${!own&&s.sheet?`<p class="small mute" style="margin:0 0 6px">This song comes with its lyrics (a traditional song, free to use). Edit them to sing your own version.</p>`:""}${readout(txt)}<div class="row" style="margin-top:8px"><button data-ed>Edit lyrics</button></div></div>`;el.querySelector("[data-ed]").onclick=edit}
 
 /* ---------- the play-along ---------- */
 function playBlock(el,s,o,done){const tl=songTimeline(s);let lvl=o.lvl||1;if(!levelOpen(s,lvl))lvl=1;let play=o.mode==="play";

@@ -67,10 +67,11 @@ const PL=()=>{const f=FIT.find(x=>x.id===S.fit);return f?PLOKKI.replace("</svg>"
 const newFit=()=>{const t=totalStars(),f=FIT.find(x=>t>=x.at&&!S.fits.includes(x.id));if(!f)return null;S.fits.push(f.id);S.fit=f.id;return f};
 const X0=46,FW=72,Y0=24,DY=30,fx=f=>f===0?X0-18:X0+FW*(f-0.5),sy=i=>Y0+DY*i;
 /* neck: thick string (6) on top, as the child sees it looking down. opt: {lit:[stringIdx], dot:[si,fret], num:true} */
-function neckSVG(o){o=o||{};const lit=o.lit||[];let s=`<svg viewBox="0 0 350 198" class="neck"><rect x="${X0}" y="10" width="${FW*4+8}" height="178" rx="8" fill="#8a5a36"/><rect x="${X0-5}" y="8" width="7" height="182" rx="3" fill="#f6ead8"/>`;
- for(let f=1;f<=4;f++)s+=`<rect x="${X0+FW*f-2}" y="10" width="4" height="178" fill="#d9c7a8"/><text x="${X0+FW*(f-0.5)}" y="197" class="fn">${f}</text>`;
- s+=`<circle cx="${X0+FW*2.5}" cy="99" r="6" fill="#0002"/>`;
- STR.forEach((st,i)=>{const on=lit.includes(i);s+=`<line data-str="${i}" x1="${X0-4}" x2="${X0+FW*4+8}" y1="${sy(i)}" y2="${sy(i)}" stroke="${on?st.col:"#efe6d6"}" stroke-width="${(on?2:0)+5.2-i*0.7}" stroke-linecap="round" class="${on?"lit":""}"/><circle cx="18" cy="${sy(i)}" r="${on?14:12}" fill="${st.col}" class="${on?"pulse":""}" opacity="${lit.length&&!on?0.35:1}"/><text x="18" y="${sy(i)+5.5}" class="sn">${st.n}</text>`});
+function neckSVG(o){o=o||{};const lit=o.lit||[];/* 4 frets, or 5 when a note sits on fret 5 (A on string 1 in Jólasveinar) */
+ const NF=Math.max(4,o.nf||0,...[o.dot||[0,0]].concat(o.dots||[]).map(d=>d[1]||0));let s=`<svg viewBox="0 0 ${350+FW*(NF-4)} 198" class="neck"><rect x="${X0}" y="10" width="${FW*NF+8}" height="178" rx="8" fill="#8a5a36"/><rect x="${X0-5}" y="8" width="7" height="182" rx="3" fill="#f6ead8"/>`;
+ for(let f=1;f<=NF;f++)s+=`<rect x="${X0+FW*f-2}" y="10" width="4" height="178" fill="#d9c7a8"/><text x="${X0+FW*(f-0.5)}" y="197" class="fn">${f}</text>`;
+ s+=`<circle cx="${X0+FW*2.5}" cy="99" r="6" fill="#0002"/>`;if(NF>=5)s+=`<circle cx="${X0+FW*4.5}" cy="99" r="6" fill="#0002"/>`;
+ STR.forEach((st,i)=>{const on=lit.includes(i);s+=`<line data-str="${i}" x1="${X0-4}" x2="${X0+FW*NF+8}" y1="${sy(i)}" y2="${sy(i)}" stroke="${on?st.col:"#efe6d6"}" stroke-width="${(on?2:0)+5.2-i*0.7}" stroke-linecap="round" class="${on?"lit":""}"/><circle cx="18" cy="${sy(i)}" r="${on?14:12}" fill="${st.col}" class="${on?"pulse":""}" opacity="${lit.length&&!on?0.35:1}"/><text x="18" y="${sy(i)+5.5}" class="sn">${st.n}</text>`});
  (o.dots||[]).forEach(([si,fr])=>{if(fr>0)s+=`<circle cx="${fx(fr)}" cy="${sy(si)}" r="12" fill="${STR[si].col}" stroke="#fff" stroke-width="2"/><text x="${fx(fr)}" y="${sy(si)+5}" class="fg" style="font-size:14px">${fr}</text>`});
  if(o.dot){const [si,fr]=o.dot;if(fr>0)s+=`<circle cx="${fx(fr)}" cy="${sy(si)}" r="15" fill="${STR[si].col}" stroke="#fff" stroke-width="3" class="pulse"/><text x="${fx(fr)}" y="${sy(si)+6}" class="fg">${fr}</text>`;else s+=`<circle cx="${X0+FW*4-10}" cy="${sy(si)}" r="0"/>`}
  return s+"</svg>"}
@@ -165,7 +166,7 @@ function play(i){const lv=LEVELS[i];if(!lv||!open(i)){location.hash="";return}st
   const bpm=()=>lv.bpm*(wait?0.85:1),PX=78,PH=56,H=strs.length*44+16;
   const lane=()=>`<div class="klane" style="height:${H}px"><div class="ktr" id="ktr">${strs.map((si,r)=>`<div class="kstr" style="top:${22+r*44}px;--c:${STR[si].col}"></div>`).join("")}${tune.map((x,j)=>{const [si,f]=NOTE[x[0]];return`<span class="kn ${AU&&AU[j]?"au":""} ${mlv>=2?"mh":""}" data-n="${j}" style="left:${at[j]*PX}px;top:${22+strs.indexOf(si)*44}px;--c:${STR[si].col};width:${Math.max(40,x[1]*PX-6)}px"><b>${AU&&AU[j]?"👂":mlv?"":f}</b></span>`}).join("")}</div><div class="kph"></div><div class="kcnt" id="kcnt"></div></div>`;
   const draw=()=>{const tr=$("#ktr");if(tr)tr.style.transform=`translateX(${PH-beat*PX}px)`};
-  const showNeck=()=>{const j=Math.min(k,N-1),[s,f]=NOTE[tune[j][0]];stage.innerHTML=mlv>=2?neckSVG({}):mlv===1?neckSVG({lit:[s]}):neckSVG({lit:[s],dot:[s,f]})};
+  const nf=Math.max(...tune.map(x=>NOTE[x[0]][1])),showNeck=()=>{const j=Math.min(k,N-1),[s,f]=NOTE[tune[j][0]];stage.innerHTML=mlv>=2?neckSVG({nf}):mlv===1?neckSVG({lit:[s],nf}):neckSVG({lit:[s],dot:[s,f],nf})};
   const pill=()=>{$("#cnt").textContent=combo>=3?`🔥 ${combo}`:`${k}/${N}`};
   const markN=(j,cls)=>{const n=view.querySelector(`[data-n="${j}"]`);if(n){n.classList.remove("hit","late","so");n.classList.add(cls)}};
   function hit(j,cls){hitAt[j]=beat;markN(j,cls||"hit");wiggle(stage,NOTE[tune[j][0]][0]);if(!isA(j)){if(!wrongAt[j]){combo++;best=Math.max(best,combo)}else combo=0}k=j+1;prog(k,N);pill();

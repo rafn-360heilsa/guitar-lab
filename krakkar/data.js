@@ -2,8 +2,8 @@
 (function(root){
 const STR=[{n:6,name:"E",col:"#e5484d"},{n:5,name:"A",col:"#f76b15"},{n:4,name:"D",col:"#e2a500"},{n:3,name:"G",col:"#2f9e55"},{n:2,name:"H",col:"#3e7bfa"},{n:1,name:"E",col:"#9b5de5"}];
 /* note name -> [string index (0 = string 6 ... 5 = string 1), fret] */
-const NOTE={E4:[5,0],F4:[5,1],G4:[5,3],B3:[4,0],C4:[4,1],D4:[4,3],G3:[3,0],A3:[3,2]};
-const IS={E4:"E",F4:"F",G4:"G",B3:"H",C4:"C",D4:"D",G3:"G",A3:"A"};
+const NOTE={E4:[5,0],F4:[5,1],G4:[5,3],A4:[5,5],B3:[4,0],C4:[4,1],D4:[4,3],G3:[3,0],A3:[3,2]};
+const IS={E4:"E",F4:"F",G4:"G",A4:"A",B3:"H",C4:"C",D4:"D",G3:"G",A3:"A"};
 /* tunes: "note:beats" (beats default 1) */
 const T=s=>s.trim().split(/\s+/).map(x=>{const [n,b]=x.split(":");return[n,b?+b:1]});
 const TUNES={
@@ -12,6 +12,10 @@ const TUNES={
  noi:T("C4 C4 C4 E4 D4 D4 D4 F4 E4 E4 D4 D4 C4:4 E4 E4 E4 E4 G4:2 F4:2 D4 D4 D4 D4 F4:2 E4:2 C4 C4 C4 E4 D4 D4 D4 F4 E4 E4 D4 D4 C4:4"),
  gledi:T("E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 E4:1.5 D4:.5 D4:2 E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 D4:1.5 C4:.5 C4:2"),
  bjollur:T("E4 E4 E4:2 E4 E4 E4:2 E4 G4 C4:1.5 D4:.5 E4:4 F4 F4 F4:1.5 F4:.5 F4 E4 E4 E4:.5 E4:.5 E4 D4 D4 E4 D4:2 G4:2"),
+ /* Jólasveinar ganga um gólf (Friðrik Bjarnason), moved from D minor to A minor so it sits on strings 1-3.
+    jola1 = first half only (frets 0-3); jola = the whole song, where "Upp á stól" reaches A on string 1, fret 5. */
+ jola1:T("A3:.5 A3:.5 A3:.5 A3:.5 B3:.5 B3:.5 B3:.5 B3:.5 C4:.5 C4:.5 C4:.5 D4:.5 E4 E4 D4:.5 D4:.5 E4:.5 F4:.5 B3:.5 B3:.5 E4:.5 D4:.5 C4:.5 C4:.5 D4:.5 B3:.5 B3 A3"),
+ jola:T("A3:.5 A3:.5 A3:.5 A3:.5 B3:.5 B3:.5 B3:.5 B3:.5 C4:.5 C4:.5 C4:.5 D4:.5 E4 E4 D4:.5 D4:.5 E4:.5 F4:.5 B3:.5 B3:.5 E4:.5 D4:.5 C4:.5 C4:.5 D4:.5 B3:.5 B3 A3 A4:.5 A4:.5 E4 F4 G4:.5 F4:.5 E4 E4 D4:.5 D4:.5 E4:.5 F4:.5 B3:.5 B3:.5 E4:.5 D4:.5 C4 D4:.5 B3:.5 B3 A3 A4:.5 A4:.5 E4 F4 G4:.5 F4:.5 E4 E4 D4:.5 D4:.5 E4:.5 F4:.5 B3:.5 B3:.5 E4:.5 D4:.5 C4 D4:.5 B3:.5 B3 A3"),
  abcd:T("G3 G3 D4 D4 E4 E4 D4:2 C4 C4 B3 B3 A3 A3 G3:2 D4 D4 C4 C4 B3 B3 A3:2 D4 D4 C4 C4 B3 B3 A3:2 G3 G3 D4 D4 E4 E4 D4:2 C4 C4 B3 B3 A3 A3 G3:2")};
 const LEVELS=[
  {g:"Gítarinn minn",id:"hlutar",t:"Hlutar gítarsins",ic:"🎸",kind:"lesson",lesson:"parts",st:["🦕","risaeðla"]},
@@ -37,6 +41,8 @@ const LEVELS=[
  {id:"bjollur",t:"Jólabjöllur",ic:"🔔",kind:"song",tune:"bjollur",bpm:110,st:["🦌","hreindýr"]},
  {g:"Meira",id:"ga",t:"Strengur 3",ic:"🟢",kind:"notes",seq:"G3 A3 G3 A3 B3 A3 G3 G3 A3 B3 C4 B3 A3 G3",say:"G og A á streng 3",st:["🐕","hundur"]},
  {id:"abcd",t:"ABCD lagið",ic:"🔤",kind:"song",tune:"abcd",bpm:100,st:["🐈","köttur"]},
+ {g:"Jól",id:"jola1",t:"Jólasveinar 1",ic:"🎅",kind:"song",tune:"jola1",bpm:70,free:true,st:["🧦","jólasokkur"]},
+ {id:"jola",t:"Jólasveinar ganga um gólf",ic:"⭐",kind:"song",tune:"jola",bpm:70,st:["🎄","jólatré"]},
  {g:"Frjálst",id:"jam",t:"Frjálst spil",ic:"🎉",kind:"jam",free:true,st:["🦄","einhyrningur"]},
  /* not on the path: opened from the card at the top of the map */
  {id:"stilla",t:"Stilla gítarinn",ic:"🎚️",kind:"tuner",hide:true,st:["🦜","páfagaukur"]}];
