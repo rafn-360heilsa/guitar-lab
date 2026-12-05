@@ -72,11 +72,11 @@ function Player(CH){this.CH=CH;this.on=false}
 Player.prototype.start=function(o){ac();this.stop();Object.assign(this,{o,on:true,cell:0,bar:o.countIn?-1:0,q:[],slots:[]});const c=o.pattern.length,per=c===6?3:2;this.dt=60/o.bpm/per;this.per=per;this.cells=c;this.next=ctx.currentTime+0.1;
  const tick=()=>{while(this.next<ctx.currentTime+0.15){this.sched(this.next);this.next+=this.dt;this.cell++;if(this.cell>=c){this.cell=0;this.bar++}}};this.iv=setInterval(tick,25);tick();
  const frame=()=>{if(!this.on)return;while(this.q.length&&this.q[0].t<=ctx.currentTime){const e=this.q.shift();o.onCell&&o.onCell(e)}requestAnimationFrame(frame)};requestAnimationFrame(frame)};
-Player.prototype.sched=function(t){const o=this.o,c=this.cell,b=this.bar,sym=o.pattern[c];const beat=c%this.per===0;
+Player.prototype.sched=function(t){const o=this.o,c=this.cell,b=this.bar,pat=b>=0&&o.barPat?o.barPat(b):o.pattern,sym=pat[c];const beat=c%this.per===0;
  if(o.click!==false||b<0)click(t,c===0?2:beat?1:0,o.liveClick);let chord=null;
  if(b>=0&&o.bars&&o.bars.length){const bb=o.bars[b%o.bars.length];chord=bb[Math.min(bb.length-1,Math.floor(c*bb.length/this.cells))]}else if(b>=0)chord=o.chord||null;
- if(b>=0&&sym!=="-"&&o.guitar!==false){if(o.muted||!chord)mutedStrum(t,sym);else strum(t,this.CH,chord,sym,o.capo||0)}
- const ev={t,cell:c,bar:b,chord,sym};this.q.push(ev);this.slots.push(ev);if(this.slots.length>600)this.slots.shift()};
+ if(b>=0&&sym!=="-"&&o.guitar!==false&&(!o.guitarBar||o.guitarBar(b))){if(o.muted||!chord)mutedStrum(t,sym);else strum(t,this.CH,chord,sym,o.capo||0)}
+ const ev={t,cell:c,bar:b,chord,sym,dt:this.dt};this.q.push(ev);this.slots.push(ev);if(this.slots.length>1200)this.slots.shift()};
 Player.prototype.stop=function(){this.on=false;clearInterval(this.iv);this.q=[];voices.forEach(v=>{try{v.stop()}catch(e){}});voices=[]};
 
 /* Decode and analyze a recorded file */
@@ -89,5 +89,5 @@ async function grabFrames(file,n){if(!/^video/.test(file.type))return[];const ur
  try{await new Promise((r,j)=>{v.onloadeddata=r;v.onerror=j;setTimeout(j,8000)});const out=[];const cv=document.createElement("canvas");const w=480,h=Math.round(480*(v.videoHeight||270)/(v.videoWidth||480));cv.width=w;cv.height=h;
   for(let i=1;i<=n;i++){v.currentTime=v.duration*i/(n+1);await new Promise(r=>{v.onseeked=r;setTimeout(r,3000)});cv.getContext("2d").drawImage(v,0,0,w,h);out.push(await new Promise(r=>cv.toBlob(r,"image/jpeg",0.75)))}return out.filter(Boolean)}catch(e){return[]}finally{URL.revokeObjectURL(url)}}
 
-root.GLE={chordFreqs,pitchClasses,onsets,fitGrid,analyzeSamples,ac,Player,strum:(CH,chord,capo)=>{ac();strum(ctx.currentTime+0.03,CH,chord,"D",capo,0.28)},tone,decodeFile,grabFrames,OPEN};
+root.GLE={now:()=>ctx?ctx.currentTime:0,chordFreqs,pitchClasses,onsets,fitGrid,analyzeSamples,ac,Player,strum:(CH,chord,capo)=>{ac();strum(ctx.currentTime+0.03,CH,chord,"D",capo,0.28)},tone,decodeFile,grabFrames,OPEN};
 })(typeof window!=="undefined"?window:globalThis);
