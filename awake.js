@@ -27,7 +27,7 @@ let lock=null,video=null,last=Date.now(),busy=false,lastRetry=0;
 const lockOn=()=>!!(lock&&!lock.released);
 const videoOn=()=>!!(video&&!video.paused&&!video.ended);
 function on(){return (API_WORKS&&lockOn())||(USE_VIDEO&&videoOn())}
-function micOn(){return !!(root.GLL&&root.GLL.on)}
+function micOn(){const L=root.GLL;return !!(L&&(L.on||L.wanted))}
 function wanted(){return document.visibilityState==="visible"&&(Date.now()-last<IDLE_MS||micOn())}
 
 async function hold(){
@@ -40,8 +40,9 @@ async function hold(){
   /* On iPhone a playing video fights the mic for the audio session: iOS pauses it whenever the mic or the app's
      sounds start, and restarting it can interrupt the mic and make sounds stutter. So when a real wake lock is held,
      the video stays off; it is only the fallback when there is no working lock. */
-  if(API_WORKS&&lockOn()&&videoOn()){try{video.pause()}catch(e){}}
-  else if(!(API_WORKS&&lockOn())&&(USE_VIDEO||!lockOn())){
+  /* And while the mic is on, the video never plays at all, so keep-awake never touches the audio session then. */
+  if(videoOn()&&((API_WORKS&&lockOn())||micOn())){try{video.pause()}catch(e){}}
+  else if(!micOn()&&!(API_WORKS&&lockOn())&&(USE_VIDEO||!lockOn())){
    try{await playVideo()}catch(e){A.err=A.err||((e&&e.name)||"video")}
   }
  }finally{busy=false}
@@ -55,7 +56,7 @@ async function playVideo(){
   video.style.cssText="position:fixed;left:0;top:0;width:1px;height:1px;opacity:0.01;pointer-events:none;z-index:-1";
   video.src=VIDEO;document.body.appendChild(video);
   // iOS pauses inline video when the audio setup changes (mic on/off); start it again.
-  video.addEventListener("pause",()=>{if(API_WORKS&&lockOn())return;const n=Date.now();if(wanted()&&!(API_WORKS&&lockOn())&&n-lastRetry>5000){lastRetry=n;setTimeout(hold,300)}});
+  video.addEventListener("pause",()=>{if((API_WORKS&&lockOn())||micOn())return;const n=Date.now();if(wanted()&&!(API_WORKS&&lockOn())&&n-lastRetry>5000){lastRetry=n;setTimeout(hold,300)}});
  }
  if(video.paused)await video.play();
 }
@@ -69,7 +70,13 @@ function touched(){last=Date.now();if(!on()||(HAS_API&&!lockOn())||(USE_VIDEO&&!
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){last=Date.now();hold()}else if(video&&!video.paused)video.pause()});
 root.addEventListener("pageshow",()=>{last=Date.now();hold()});
 setInterval(()=>{if(!wanted()){if(on())letGo()}else hold()},10000);
-if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>hold());else hold();
+/* Stop the video before the mic opens, so the two never share the iPhone audio session. */
+function wrapMic(){const L=root.GLL;if(!L||L._awakeWrapped)return;L._awakeWrapped=true;const st=L.start;
+ const stopVid=()=>{if(video&&!video.paused){try{video.pause()}catch(e){}}};
+ L.start=function(){stopVid();return st.apply(this,arguments)};
+ if(L.restart){const rs=L.restart;L.restart=function(){stopVid();return rs.apply(this,arguments)}}}
+function boot(){wrapMic();hold()}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot);else boot();
 
 A.hold=hold;A.release=letGo;
 Object.defineProperty(A,"held",{get:on});
