@@ -114,6 +114,13 @@ function speak(t){if(S.speak===false||!("speechSynthesis" in window))return;try{
 
 /* ---------- player ---------- */
 const player=new E.Player(CH);let activeStop=null;const micBtn=()=>{};
+/* When the phone sleeps or the app is switched away, the mic dies quietly. Say so plainly, and let one tap bring it back. */
+function micWarn(h){let b=$("#micwarn");const bad=L&&L.wanted&&(h==="needtap"||h==="stalled");
+ if(!bad){if(b)b.remove();return}
+ if(!b){b=document.createElement("button");b.id="micwarn";b.type="button";b.style.cssText="position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:60;min-height:52px;background:var(--hot);color:#fff;border:0;border-radius:14px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.35)";
+  b.onclick=async()=>{b.textContent="Turning the mic back on…";try{await L.restart();micWarn(L.health)}catch(e){b.textContent="Couldn't open the mic. Check Settings › Safari › Microphone, then tap again."}};document.body.appendChild(b)}
+ b.textContent=h==="needtap"?"🎙 The mic stopped listening. Tap here to turn it back on.":"🎙 Mic paused. Reconnecting… (tap to help)"}
+if(L&&L.on_)L.on_("health",micWarn);
 function stopAll(){player.stop();if(activeStop){const f=activeStop;activeStop=null;f()}if(L)L.soft=false}
 
 /* ---------- grading ---------- */
@@ -306,6 +313,7 @@ function tunerWidget(el,o){o=o||{};const NAMES=["E","A","D","G","B","E"],NUM=[6,
  <div class="gauge" aria-hidden="true"><div class="gz"></div>${[-40,-30,-20,-10,10,20,30,40].map(c=>`<i style="left:${50+c}%"></i>`).join("")}<b class="gc"></b><div class="needle" data-nd></div></div>
  <div class="row small mute" style="justify-content:space-between"><span>♭ too low</span><span data-hz></span><span>too high ♯</span></div>
  <div class="tmsg" data-m>Tap start, then pluck one string</div><div class="small mute" data-sub style="text-align:center;min-height:1.4em">&nbsp;</div>
+ <div class="lvl" style="margin-top:8px" aria-hidden="true"><i data-tl></i></div><div class="small" data-ms style="text-align:center;margin-top:4px;min-height:1.4em">Mic off</div>
  <div class="row" style="margin-top:10px;${o.embed?"display:none":""}"><button class="pri" data-go style="min-height:52px;flex:1">🎙 Start tuner</button></div>
  <p class="small mute" data-mode style="margin:8px 0 0;text-align:center">It finds the string you pluck. Tap a letter to stay on one string.</p></div>`;
  const q=s=>el.querySelector(s),root=q(".tuner"),btns=[...el.querySelectorAll("[data-s]")],nd=q("[data-nd]");
@@ -327,18 +335,28 @@ function tunerWidget(el,o){o=o||{};const NAMES=["E","A","D","G","B","E"],NUM=[6,
   const [s,c]=place(p.f);
   if(s!==cur){if(s===cand&&Math.abs(c-h3[h3.length-1])<25)candN++;else{cand=s;candN=1}h3=[c];if(candN<2)return;cur=s;sm=c;h3=[c];okT=0;isOk=false;cand=-1;candN=0;mark()}
   else{cand=-1;candN=0;h3.push(c);if(h3.length>3)h3.shift();const m=median(h3),d=m-sm;sm+=(Math.abs(d)>12?0.6:0.3)*d}
-  lastGood=now;shown=true;root.classList.add("live");
+  lastGood=now;goodW=W();shown=true;root.classList.add("live");
   isOk=Math.abs(sm)<=(isOk?6:4);okT=isOk?okT+dt:Math.max(0,okT-dt*2);
   if(okT>=0.4&&!tuned.has(cur)){tuned.add(cur);mark();try{navigator.vibrate&&navigator.vibrate(40)}catch(e){}if(tuned.size===6&&o.onAll)o.onAll()}
   const r=Math.round(sm),nxt=[0,1,2,3,4,5].find(i=>!tuned.has(i));root.classList.toggle("tin",isOk);q("[data-n]").textContent=NAMES[cur];q("[data-c]").textContent=(r>0?"+":r<0?"−":"")+Math.abs(r);q("[data-cu]").textContent="cents";
   q("[data-m]").textContent=isOk?"In tune ✓":sm<0?(sm<-60?"Far too low: keep tightening":"Too low: tighten"):(sm>60?"Far too high: keep loosening":"Too high: loosen");
   q("[data-sub]").textContent=isOk&&tuned.has(cur)?(nxt===undefined?"All six strings are in tune":`Next: the ${FULL[nxt]} string`):Math.abs(sm)>110&&lock===null?"Not the string you plucked? Tap its letter above.":"\u00a0";
   q("[data-hz]").textContent=`${p.f.toFixed(1)} Hz · target ${OPEN[cur].toFixed(1)}`}
- const paint=()=>{if(!on)return;const tgt=shown&&cur>=0?Math.max(-50,Math.min(50,sm)):0;pos+=(tgt-pos)*0.3;nd.style.left=(50+pos)+"%";raf=requestAnimationFrame(paint)};
- const stop=()=>{if(!on)return;on=false;un.forEach(f=>f());un=[];cancelAnimationFrame(raf);q("[data-go]").textContent="🎙 Start tuner";idle()};
- const begin=()=>{on=true;q("[data-go]").textContent="Stop tuner";idle();un.push(L.on_("pitch",onPitch));paint()};
+ /* live mic status under the needle, so "it hears nothing" is never a mystery */
+ let lv=0,pk=0,lvT=0,msT=0,goodW=0;const W=()=>performance.now()/1000;const onLevel=v=>{lv=Math.max(lv,v.lev);pk=Math.max(pk,v.lev);lvT=W()};
+ function micStatus(){const t=W();if(t-msT<0.3)return;msT=t;const el2=q("[data-ms]"),i=L.info?L.info():{health:L.on?"ok":"off"};let m,warn=false;
+  if(!on)m="Mic off";else if(i.health!=="ok"){m="The mic stopped. Tap anywhere to turn it back on.";warn=true;if(shown)idle()}
+  else if(t-lvT>1.2){m="Mic is on, but no sound is coming in. Tap Stop, then Start again.";warn=true}
+  else if(pk<0.003)m="Listening… it's very quiet here. Pluck a string near the phone.";
+  else if(t-goodW<1)m="Listening · hearing your guitar";
+  else m="Listening · hearing sound, but no clear note yet. Pluck one string and let it ring.";
+  pk*=0.5;el2.textContent=m+(on&&i.sr?` · ${Math.round(i.sr/1000)} kHz`:"");el2.style.color=warn?"var(--hot)":""}
+ const paint=()=>{if(!on)return;const tgt=shown&&cur>=0?Math.max(-50,Math.min(50,sm)):0;pos+=(tgt-pos)*0.3;nd.style.left=(50+pos)+"%";q("[data-tl]").style.width=Math.min(100,Math.sqrt(lv)*140)+"%";lv*=0.9;micStatus();raf=requestAnimationFrame(paint)};
+ const stop=()=>{if(!on)return;on=false;un.forEach(f=>f());un=[];cancelAnimationFrame(raf);q("[data-go]").textContent="🎙 Start tuner";q("[data-tl]").style.width="0";msT=0;micStatus();idle()};
+ const begin=()=>{if(on)return;on=true;lvT=W();q("[data-go]").textContent="Stop tuner";idle();un.push(L.on_("pitch",onPitch),L.on_("level",onLevel));paint()};
  q("[data-go]").onclick=async()=>{if(on){stop();return}if(!(await micReady({noSetup:true})))return;begin()};
- if(L&&L.on)begin();
+ /* the mic may already be on from earlier, but it may also have died while the phone slept: check it before trusting it */
+ if(L&&L.on){begin();if(L.health!=="ok")L.ensure().catch(()=>{})}
  return stop}
 
 

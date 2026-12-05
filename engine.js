@@ -55,7 +55,7 @@ function analyzeSamples(x,sr,o){
 
 /* ---------- Browser audio ---------- */
 let ctx=null,master=null;const cache=new Map();
-function ac(){if(!ctx){const C=root.AudioContext||root.webkitAudioContext;ctx=new C();master=ctx.createGain();master.gain.value=0.9;master.connect(ctx.destination)}if(ctx.state==="suspended")ctx.resume();return ctx}
+function ac(){if(!ctx){const C=root.AudioContext||root.webkitAudioContext;ctx=new C();master=ctx.createGain();master.gain.value=0.9;master.connect(ctx.destination)}if(ctx.state!=="running"&&ctx.state!=="closed"){try{ctx.resume()}catch(e){}}return ctx}
 function pluckBuf(freq){const key=Math.round(freq*4);if(cache.has(key))return cache.get(key);const sr=ctx.sampleRate,len=Math.floor(sr*2.2),p=Math.max(2,Math.round(sr/freq)),buf=ctx.createBuffer(1,len,sr),d=buf.getChannelData(0);
  let prev=0;for(let i=0;i<p;i++){const r=Math.random()*2-1;d[i]=(r+prev)*0.5;prev=r}const g=Math.pow(0.001,1/(freq*1.9));for(let i=p;i<len;i++)d[i]=g*0.5*(d[i-p]+d[i-p-1>=0?i-p-1:0]);
  const fade=Math.floor(len*0.15);for(let i=0;i<fade;i++)d[len-1-i]*=i/fade;cache.set(key,buf);return buf}
