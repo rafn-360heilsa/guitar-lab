@@ -489,9 +489,10 @@ function todayView(){nav("today");mode(false);const ss=S.sess&&S.sess.d===today(
  view.innerHTML=`<div class="row sp"><span class="kick">${new Date().toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"})}</span>${sk?`<span class="chip">🔥 ${sk} day${sk>1?"s":""}</span>`:""}</div>
  <h1 style="margin-top:6px">${esc(coachLine())}</h1>
  <div class="tiles">${plan.filter(b=>b.k!=="info"&&b.k!=="placed").map(b=>{const r=ss?ss.res[ss.plan.indexOf(b)]:null;return `<div class="tile ${r==="pass"?"done":r&&r!=="na"?"miss":""}"><span class="ic">${r==="pass"?"✓":r==="skip"?"–":""}</span><span><b>${esc(b.t)}</b></span><span class="s small mute">${b.m?b.m+" min":""}</span></div>`}).join("")}</div>
+ ${window.GLM?GLM.todayCard():""}
  ${ms.length?`<div class="card" style="margin-top:12px"><h3>Missing stars</h3><p class="small mute" style="margin:2px 0 0">Your weakest parts in songs you've played. Practise one, then Play the song to win the stars.</p><div class="smap">${ms.map((m,k)=>`<div class="pr2"><span><b>${esc(m.s.t)}</b><br><span class="small">${esc(m.n)}</span></span><span class="small">${m.b<0?`<span class="mute">not played</span>`:`<span class="stars">${starTxt(stars(m.b))}</span> ${m.b}%`}</span><button data-ms="${k}" aria-label="Practise ${esc(m.n)}">⟳</button></div>`).join("")}</div></div>`:""}
  <div class="row" style="justify-content:center"><a class="link" href="#path">Your path</a><button class="link" id="askc">Ask your coach</button></div>`;
- $("#askc").onclick=()=>askSheet("today's plan");
+ $("#askc").onclick=()=>askSheet("today's plan");if(window.GLM)GLM.wireToday(view,()=>back("today"));
  view.querySelectorAll("[data-ms]").forEach(b=>b.onclick=()=>{const m=ms[+b.dataset.ms],lv=(S.paLvl&&S.paLvl[m.s.id])||songGoal(m.s);solo(el=>playBlock(el,m.s,{lvl:lv,loop:m.i,mode:"practice",wait:false},()=>back("today")))});
  setCTA(ss&&ss.done?"Play another session":prog?"Continue session":`Start · about ${Math.max(5,planMin(plan))} min`,()=>{if(ss&&ss.done)ensureSess(true);else ensureSess();location.hash="session"})}
 function pathView(){nav("today");mode(false);setCTA(null);const nr=nextRung();
@@ -506,6 +507,7 @@ function pathView(){nav("today");mode(false);setCTA(null);const nr=nextRung();
    chord until he strums) and Play (the whole song, scored; only Play saves stars and unlocks songs).
    The mic marks every strum as it lands, each part gets its own mark, and the end shows a score. */
 const SPEED_MIN=50,SPEED_MAX=100;
+const CLKL={all:"🔔 Click: every beat",alt:"🔔 Click: every other bar",off:"🔕 Click: off"},FDL=["Lane: everything","Lane: chord names only","Lane: part names only"];
 const pa=id=>{S.pa=S.pa||{};return S.pa[id]||(S.pa[id]={best:{},runs:0})};
 const pracSecs=s=>{const seen=new Set();return s.secs.filter(x=>!x.inst).concat(s.secs.filter(x=>x.inst)).filter(x=>{const k=JSON.stringify(x.bars);if(seen.has(k))return false;seen.add(k);return true})};
 function songTimeline(s){const txt=(S.sheets||{})[s.id];let sh=null;if(txt&&!s.inst){try{sh=GLS.prepare(s,txt)}catch(e){sh=null}}
@@ -532,24 +534,25 @@ function missingStars(){const out=[];SONGS.forEach(s=>{const p=pa(s.id);if(!p.ru
  uniqParts(tl).forEach(([nm,i])=>{const b=p.best[nm];if(b==null||b<80)out.push({s,i,n:tl.secs[i].n,b:b==null?-1:b})})});return out.sort((a,b)=>(a.b<0?999:a.b)-(b.b<0?999:b.b)).slice(0,3)}
 
 function songsView(){nav("songs");mode(false);setCTA(null);const f=focusSong();
- view.innerHTML=`<h1>Your songs</h1><p class="line">Play any song from start to finish. The chords come to you in time, with your own lyrics underneath.</p><div class="songs">${SONGS.map((s,i)=>{const p=pa(s.id),bs=Object.values(p.best||{}),avg=bs.length?Math.round(bs.reduce((a,b)=>a+b,0)/bs.length):null;
-  return `<a class="card song" href="#song-${s.id}"><span><b>${esc(s.t)}</b>${s===f?` <span class="chip" style="border-color:var(--hot)">Next up</span>`:""}<br><span class="small mute">${esc(s.a)}${s.capo?" · capo "+s.capo:""} · ${s.chords.length} chords${(S.sheets||{})[s.id]?" · 🎤 your lyrics":s.inst?" · no singing":""}</span></span><span class="small" style="text-align:right">${avg!=null?`<span class="stars">${starTxt(stars(avg))}</span><br><span class="mute">${avg}%</span>`:`<span class="mute">▶</span>`}</span></a>`}).join("")}</div>`}
+ view.innerHTML=`<h1>Your songs</h1><p class="line">Play any song from start to finish. The chords come to you in time, with your own lyrics underneath.</p>${window.GLM?`<a class="card song" href="#jam" style="margin:10px 0"><span><b>🎸 Jam</b><br><span class="small mute">A band loops the chords. Play anything. No score.</span></span><span class="mute">▶</span></a>`:""}<div class="songs">${SONGS.map((s,i)=>{const p=pa(s.id),bs=Object.values(p.best||{}),avg=bs.length?Math.round(bs.reduce((a,b)=>a+b,0)/bs.length):null;
+  return `<a class="card song" href="#song-${s.id}"><span><b>${esc(s.t)}</b>${s===f?` <span class="chip" style="border-color:var(--hot)">Next up</span>`:""}<br><span class="small mute">${esc(s.a)}${s.capo?" · capo "+s.capo:""} · ${s.chords.length} chords${(S.sheets||{})[s.id]?" · 🎤 your lyrics":s.inst?" · no singing":""}${window.GLM&&GLM.learned(s.id)?" · 🧠 by heart":""}</span></span><span class="small" style="text-align:right">${avg!=null?`<span class="stars">${starTxt(stars(avg))}</span><br><span class="mute">${avg}%</span>`:`<span class="mute">▶</span>`}</span></a>`}).join("")}</div>`}
 
 let curSong=null;
 function songView(id){nav("songs");mode(false);const s=song(id);if(!s)return songsView();curSong=id;const tl=songTimeline(s),p=pa(s.id),lv=S.paLvl&&S.paLvl[id]||songGoal(s);
- const toSong=()=>back("song-"+id),steps=courseSteps(s,lv,toSong),nx=steps.findIndex(x=>!x.done);
+ const toSong=()=>back("song-"+id),steps=courseSteps(s,lv,toSong);if(window.GLM)steps.push(GLM.courseStep(s,()=>solo(el=>GLM.memStep(el,s,toSong))));const nx=steps.findIndex(x=>!x.done);
  const lvlBtns=[1,2,3].map(l=>{const open=levelOpen(s,l);return`<button data-l="${l}" class="${l===lv?"on":""}" ${open?"":"disabled"} title="${open?"":esc("Opens when you pass “"+rung(l===2?"r1":s.need).t+"” on the strumming ladder")}">${l}<small>${esc(levelName(s,l))}</small></button>`}).join("");
  view.innerHTML=`<a class="link" href="#songs">← Songs</a><h1>${esc(s.t)}</h1><p class="line">${esc(s.a)}${s.capo?` · <b>capo ${s.capo}</b>`:""} · about ${s.bpm} BPM${s.simple?" · simplified chart":""}</p>
  <div class="card"><h3>Level</h3><div class="lvsel">${lvlBtns}</div>${[2,3].filter(l=>!levelOpen(s,l)).map(l=>`<p class="small mute">Level ${l} opens when you pass “${esc(rung(l===2?"r1":s.need).t)}” on the strumming ladder (Today).</p>`).join("")}</div>
  <div class="card" style="margin-top:12px"><h3>Learn it step by step <span class="small mute">· level ${lv}</span></h3><div class="smap">${steps.map((x,i)=>`<div class="pr2 ${x.done?"done":""}"><span><b>${x.done?"✓ ":i===nx?"→ ":""}${i+1}. ${esc(x.t)}</b><br><span class="small mute">${esc(x.d)}</span></span><span></span><button data-cs="${i}" aria-label="${esc(x.t)}">${x.done?"↻":"▶"}</button></div>`).join("")}</div>
- ${nx<0?`<p class="small" style="margin:6px 0 0">All five steps done at this level.${lv<3&&levelOpen(s,lv+1)?` Level ${lv+1} is open: pick it above.`:lv<3?` Level ${lv+1} opens when you pass “${esc(rung(lv===1?"r1":s.need).t)}” on the strumming ladder.`:""}</p>`:""}</div>
+ ${nx<0?`<p class="small" style="margin:6px 0 0">All ${steps.length} steps done at this level.${lv<3&&levelOpen(s,lv+1)?` Level ${lv+1} is open: pick it above.`:lv<3?` Level ${lv+1} opens when you pass “${esc(rung(lv===1?"r1":s.need).t)}” on the strumming ladder.`:""}</p>`:""}</div>
  <h3 style="margin-top:16px">The song</h3><div class="row" style="margin:6px 0"><button data-pw>⏸ Walk through (waits for you)</button><button data-pm>⟳ Practise with the beat</button></div><p class="small mute">Practice doesn't change your saved stars; Play does. Tap ⟳ to practise one part. ${tl.fromSheet?"Parts come from your lyrics sheet.":""}</p>
  <div class="smap">${tl.secs.map((x,i)=>{const b=p.best[x.sec];const cyc=[...new Set(tl.bars.slice(x.start,x.end).map(b=>b.chords.join("/")))];return`<div class="pr2"><span><b>${esc(x.n)}</b> <span class="small mute">${x.end-x.start} bars</span><br><span class="small">${cyc.slice(0,6).map(esc).join(" · ")}</span></span><span class="small">${b!=null?`<span class="stars">${starTxt(stars(b))}</span>`:""}</span><button data-loop="${i}" aria-label="Loop ${esc(x.n)}">⟳</button></div>`}).join("")}</div>
  <h3 style="margin-top:16px">Chords</h3><p class="small mute">Tap one to check it string by string.</p><div class="chords" style="margin-top:8px">${s.chords.map(c=>`<button data-c="${esc(c)}">${chordSVG(c,84,null)}<span>${esc(c)}${S.chords[c]?" ✓":""}</span></button>`).join("")}</div>
+ ${window.GLM?GLM.songCards(s,tl):""}
  ${s.inst?`<p class="small mute" style="margin-top:16px">No singing in this one, so there are no lyrics to add.</p>`:`<h3 style="margin-top:16px">Your lyrics</h3><div data-sheet style="margin-top:8px"></div>`}
  <details class="lim" style="margin-top:16px"><summary>Short loops (the old practice mode)</summary><div class="lvb">${[1,2,3].map(l=>{const open=levelOpen(s,l),st=S.lv[lvKey(s.id,l)];return `<button data-ol="${l}" ${open?"":"disabled"}><span style="color:var(--ink);font-weight:600;font-size:17px">${LEVELS[l].n}: ${esc(levelName(s,l))}<span>${open?(st?`${st.bpm} BPM${st.pass?" · passed":""}`:`starts at ${startBpm(s,l)} BPM`):"locked"}</span></span><b>${st&&st.pass?"✓":open?"▶":"🔒"}</b></button>`}).join("")}</div></details>
  <p class="small mute" style="margin-top:14px">Hear the original: <a href="https://open.spotify.com/search/${encodeURIComponent(s.t+" "+s.a)}" target="_blank" rel="noopener">Spotify</a> · <a href="https://www.youtube.com/results?search_query=${encodeURIComponent(s.t+" "+s.a)}" target="_blank" rel="noopener">YouTube</a></p>`;
- if(!s.inst)sheetCard(view.querySelector("[data-sheet]"),s);
+ if(!s.inst)sheetCard(view.querySelector("[data-sheet]"),s);if(window.GLM)GLM.wireSongCards(view,s,toSong);
  const setL=l=>{S.paLvl=S.paLvl||{};S.paLvl[id]=l;save();songView(id)};
  view.querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>setL(+b.dataset.l));
  view.querySelectorAll("[data-loop]").forEach(b=>b.onclick=()=>solo(el=>playBlock(el,s,{lvl:lv,loop:+b.dataset.loop,mode:"practice",wait:false},toSong)));
@@ -588,31 +591,45 @@ function playBlock(el,s,o,done){const tl=songTimeline(s);let lvl=o.lvl||1;if(!le
  const six=!!s.six,C=six?6:8,BW=six?216:224,PH=60;let loopI=play||o.loop==null?null:o.loop,wait=!play&&(o.wait!=null?!!o.wait:!!S.paWait);const st=lvS(lvKey(s.id,lvl),startBpm(s,lvl));
  let pct=Math.max(SPEED_MIN,Math.min(SPEED_MAX,Math.round(st.bpm/s.bpm*100/5)*5));
  let sound=S.paSound||"click",running=false,raf=0,lis=null,stopMeter=null,live=false,secRes={},played=[],passN=0,passStats=[];
+ /* musicianship (musician.js): lane fading (0 everything, 1 chord names only, 2 part names only), memory step, peeks,
+    listen-then-play rounds, click step-down, and a chord check from the mic */
+ let fade0=Math.max(0,Math.min(2,o.fade||0)),fade=fade0,mem=play&&o.mem||0,peeks=0,listenM=!play&&!wait&&!!o.listen,clickM=S.paClick||"all",cw=null,cjs=[],curFd=-1;const cmarks=new Map();
+ if(mem)sound="click";
+ const lisBar=b=>!!(B&&B.lis&&B.lis[((b%B.N)+B.N)%B.N]),fadeAt=bi=>B.lis?(B.lis[bi]?0:Math.min(2,fade+1)):fade;
+ function setFd(f){if(f===curFd)return;curFd=f;el.classList.remove("fd0","fd1","fd2");el.classList.add("fd"+f)}
  const range=()=>loopI!=null?[tl.secs[loopI].start,tl.secs[loopI].end]:[0,tl.bars.length];
   const bpm=()=>Math.round(s.bpm*pct/100);
- function build(){const [a,b]=range(),bars=tl.bars.slice(a,b),pats=levelPats(s,lvl,bars.map(x=>x.chords));
+ function build(){const [a,b]=range();let ti=[],lz=null;for(let i=a;i<b;i++)ti.push(i);
+  /* listen, then play: the app plays a phrase (up to 4 bars), then he plays it back */
+  if(listenM){const t2=[],l2=[];let i=0;while(i<ti.length){const sec=tl.bars[ti[i]].sec;let j=i;while(j<ti.length&&j-i<4&&tl.bars[ti[j]].sec===sec)j++;const ch=ti.slice(i,j);ch.forEach(x=>{t2.push(x);l2.push(true)});ch.forEach(x=>{t2.push(x);l2.push(false)});i=j}ti=t2;lz=l2}
+  const bars=ti.map(i=>tl.bars[i]),pats=levelPats(s,lvl,bars.map(x=>x.chords));
   /* chord events across the range, held chords merged: for "next chord in 3 beats" */
   const ev=[];bars.forEach((x,bi)=>x.chords.forEach((c,j)=>{if(!ev.length||ev[ev.length-1].c!==c)ev.push({c,cell:bi*C+j*C/x.chords.length})}));
-  return{a,b,bars,pats,N:bars.length,ev}}
+  return{a,b,bars,pats,N:bars.length,ev,ti,lis:lz}}
  let B=build();
  const q=k=>el.querySelector(k);
  function ui(){lastNow=lastNext=lastLyr="";drawn=-99;el.innerHTML=`<p class="kick">${play?"Play · scored":wait?"Practice · waits for you":"Practice"} · ${esc(s.t)}${s.capo?` · capo ${s.capo}`:""} · Level ${lvl}: ${esc(levelName(s,lvl))}</p>
   <div class="parts" data-parts>${tl.secs.map((x,i)=>`<button data-p="${i}" style="flex:${x.end-x.start}" class="${loopI===i?"loop":""}" aria-label="Loop ${esc(x.n)}"><i data-pf="${i}"></i><span>${esc(tl.secs.length>5?x.n.replace(/^Verse\s*/,"V").replace(/^Chorus\s*/,"Ch").replace(/^Pre-chorus/,"Pre").replace(/^Instrumental/,"Inst"):x.n)}</span></button>`).join("")}</div>
   <div class="row sp small" style="margin:4px 0 8px"><span data-where class="mute"></span>${loopI!=null?`<button class="chip" data-unloop>⟳ ${esc(tl.secs[loopI].n)} ✕</button>`:`<span class="mute">${play?"Whole song, scored":"Tap a part to loop it"}</span>`}</div>
-  <div class="nn"><div class="cur"><div class="cname" data-now>${esc(B.bars[0].chords[0])}</div><div data-nd>${chordSVG(B.bars[0].chords[0],84)}</div></div><div class="nx"><div class="small mute" data-in>Next</div><div data-xd></div><div class="small" data-xn></div></div></div>
+  <div class="nn"><div class="cur"><div class="cname" data-now>${esc(B.bars[0].chords[0])}</div><div data-nd>${chordSVG(B.bars[0].chords[0],84)}</div></div><div class="nx"><div class="small mute" data-in>Next</div><div data-xd></div><div class="small" data-xn></div><div class="small mute" data-xh></div></div></div>
   <div class="lane" data-lane><div class="track" data-tr></div><div class="ph"></div><div class="cnt" data-cnt></div></div>
   <div class="lyr" data-lyr>${tl.lines.length?"":s.inst?"":`<p class="small mute">Add your lyrics on the song page and they'll show here, in time.</p>`}</div>
   <div class="cue" data-cue></div><div data-mt></div>
   <div class="ctl" ${wait?'style="display:none"':""}><span class="row"><button data-sp="-5" aria-label="Slower">−</button><b data-pct>${pct}%</b><button data-sp="5" aria-label="Faster">+</button><span class="small mute" data-bpm>${bpm()} BPM</span></span>
    <button data-snd>${{click:"🔔 Click",guitar:"🎸 Click + guitar",band:"🥁 Band"}[sound]}</button></div>
   ${play?"":`<div class="ctl" style="justify-content:center"><button data-wt class="${wait?"on":""}">${wait?"⏸ Waits for you at each chord":"▶ Keeps time with the beat"} <span class="small" style="opacity:.75">· switch</span></button></div>`}
+  ${wait?"":`<div class="ctl mus"><button data-clk ${sound==="band"?"disabled":""}>${CLKL[clickM]}</button>${mem?`<span class="chip">Memory step ${mem}: ${esc(GLM.STEPS[mem].t)}</span>`:play?"":`<button data-fd>${FDL[fade]}${loopI!=null&&S.paFadeAuto!==false?" · fades as you get it":""}</button><button data-lis class="${listenM?"on":""}">👂 Listen, then play</button>`}${fade>=2||mem>=3?`<button data-peek>👁 Peek${mem>=3?` (${peeks}/2)`:""}</button>`:""}</div>`}
   <p class="small mute" data-sndnote style="text-align:center"></p>`;
+  const ck=q("[data-clk]");if(ck)ck.onclick=()=>{clickM={all:"alt",alt:"off",off:"all"}[clickM];S.paClick=clickM;save();ck.textContent=CLKL[clickM];if(running)restart()};
+  const fd=q("[data-fd]");if(fd)fd.onclick=()=>{fade0=fade=(fade+1)%3;restart()};
+  const lb=q("[data-lis]");if(lb)lb.onclick=()=>{listenM=!listenM;restart()};
+  const pk=q("[data-peek]");if(pk)pk.onclick=()=>{if(el.classList.contains("peek"))return;peeks++;el.classList.add("peek");if(mem>=3)pk.textContent=`👁 Peek (${peeks}/2)`;setTimeout(()=>el.classList.remove("peek"),2500)};
   q("[data-parts]").querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{if(play){toast("Looping a part is in Practice. Play runs the whole song for a score.");return}const i=+b.dataset.p;loopI=loopI===i?null:i;restart()});
   const wt=q("[data-wt]");if(wt)wt.onclick=()=>{wait=!wait;S.paWait=wait;save();restart()};
   const ul=q("[data-unloop]");if(ul)ul.onclick=()=>{loopI=null;restart()};
   el.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>{if(play&&running){toast("Set the speed before you start a scored run.");return}pct=Math.max(SPEED_MIN,Math.min(SPEED_MAX,pct+ +b.dataset.sp));st.bpm=bpm();save();q("[data-pct]").textContent=pct+"%";q("[data-bpm]").textContent=bpm()+" BPM";if(running)restart()});
   q("[data-snd]").onclick=()=>{sound={click:"guitar",guitar:"band",band:"click"}[sound];S.paSound=sound;save();q("[data-snd]").textContent={click:"🔔 Click",guitar:"🎸 Click + guitar",band:"🥁 Band"}[sound];note();if(running)restart()};
-  note();drawLane(-1.2);lyrics(B.a,0);nextUp(0);idleCTA()}
+  curFd=-1;setFd(fadeAt(0));note();drawLane(-1.2);lyrics(B.a,0);nextUp(0);idleCTA()}
  const note=()=>{const n=q("[data-sndnote]");if(n)n.textContent=sound==="click"?"":"Guitar and band come out of the speaker, which can confuse the mic. Headphones fix that."};
  function idleCTA(){setCTA(play?"▶ Play (scored)":wait?(loopI!=null?`▶ Walk through ${tl.secs[loopI].n}`:"▶ Walk through the song"):loopI!=null?`▶ Loop ${tl.secs[loopI].n}`:"▶ Practise",wait?startWait:start,{sec:"Back to the song",secFn:()=>{halt();done()}})}
  function restart(){const was=running;activeStop=null;halt();if(lis){lis.stop();lis=null}B=build();ui();if(was)start()}
@@ -625,10 +642,11 @@ function playBlock(el,s,o,done){const tl=songTimeline(s);let lvl=o.lvl||1;if(!le
   tr.style.transform=`translateX(${PH-pos*BW}px)`}
  const marks=new Map();
  function barHTML(b){const x=b*BW;if(b<0)return`<div class="lbar ci" style="left:${x}px;width:${BW}px">${[...Array(six?2:4)].map((_,i)=>`<span style="left:${i*BW/(six?2:4)}px">${i+1}</span>`).join("")}</div>`;
-  const bi=((b%B.N)+B.N)%B.N,bar=B.bars[bi],pat=B.pats[bi],ti=B.a+bi,sec=tl.secs[tl.bars[ti].sec],secStart=ti===sec.start;
-  const ch=bar.chords.map((c,j)=>`<div class="cb" style="left:${j*BW/bar.chords.length}px;width:${BW/bar.chords.length-3}px;--h:${hueOf(c)}"><b>${esc(c)}</b></div>`).join("");
+  const bi=((b%B.N)+B.N)%B.N,bar=B.bars[bi],pat=B.pats[bi],ti=B.ti[bi],sec=tl.secs[tl.bars[ti].sec],secStart=ti===sec.start;
+  const ch=bar.chords.map((c,j)=>`<div class="cb ${{ok:"cok",wrong:"cbad"}[cmarks.get(b+":"+j)]||""}" data-cb="${b}:${j}" style="left:${j*BW/bar.chords.length}px;width:${BW/bar.chords.length-3}px;--h:${hueOf(c)}"><b>${esc(c)}</b></div>`).join("");
   const ar=[...pat].map((c,j)=>`<i data-k="${b}:${j}" class="${c==="-"?"gh":""} ${j%(six?3:2)===0?"bt":""}" style="left:${j*BW/C}px;width:${BW/C}px">${c==="D"?"↓":c==="U"?"↑":"·"}</i>`).join("");
-  return`<div class="lbar" style="left:${x}px;width:${BW}px">${secStart?`<span class="sl">${esc(sec.n)}</span>`:""}${ch}<div class="ar">${ar}</div></div>`}
+  const lz=B.lis?B.lis[bi]:null;
+  return`<div class="lbar f${fadeAt(bi)} ${lz?"lis":lz===false?"you":""}" style="left:${x}px;width:${BW}px">${secStart||(B.lis&&(bi===0||B.lis[bi]!==B.lis[bi-1]))?`<span class="sl">${lz?"👂 Listen · ":lz===false?"🎸 You · ":""}${esc(sec.n)}</span>`:""}${ch}<div class="ar">${ar}</div></div>`}
  /* lyrics: the line he's singing, with each chord over its word, and the next line */
  let lastLyr="";
  function lyrics(ti,frac){const box=q("[data-lyr]");if(!box||!tl.lines.length)return;const bar=tl.bars[ti];let li=bar?bar.line:null;
@@ -644,32 +662,38 @@ function playBlock(el,s,o,done){const tl=songTimeline(s);let lvl=o.lvl||1;if(!le
   const cur=ev[Math.max(0,i)].c;let nx=i<0?ev[0]:ev[i+1],at=nx?nx.cell:0;if(!nx&&loopI!=null&&ev.length>1){nx=ev[0];at=B.N*C}else if(!nx&&loopI!=null){nx=null}
   const beats=nx?(at-pc)/per:99;
   if(cur!==lastNow){lastNow=cur;q("[data-now]").textContent=cur;q("[data-nd]").innerHTML=chordSVG(cur,84)}
-  const nn=nx?nx.c:null;if(nn!==lastNext){lastNext=nn;q("[data-xd]").innerHTML=nn?chordSVG(nn,60):"";q("[data-xn]").textContent=nn||(loopI!=null?"":"End")}
+  const nn=nx?nx.c:null;if(nn!==lastNext){lastNext=nn;q("[data-xd]").innerHTML=nn?chordSVG(nn,60):"";q("[data-xn]").textContent=nn||(loopI!=null?"":"End");const xh=q("[data-xh]");if(xh)xh.textContent=nn&&window.GLM?GLM.hint(cur,nn):""}
   const inn=q("[data-in]");if(inn)inn.textContent=nn&&beats>0&&beats<=4.01?`Next in ${Math.ceil(beats-0.01)}`:"Next";
   q(".nn .nx").classList.toggle("soon",!!nn&&beats>0&&beats<=2.01)}
 
  async function start(){stopAll();live=await micReady();if(live){L.soft=!!S.quiet;stopMeter=meter(q("[data-mt]"));roomCheck(()=>running)}
-  running=true;secRes={};played=[];passN=0;passStats=[];marks.clear();drawn=-99;
+  running=true;secRes={};played=[];passN=0;passStats=[];marks.clear();drawn=-99;peeks=0;cjs=[];cmarks.clear();if(cw){cw.un();cw=null}
+  /* chord check: only with the click as the sound, because the app's own guitar or band from the speaker would be heard as his chords */
+  if(live&&sound==="click"&&window.GLM){const LS=GLM.listenSet(s.chords);try{L.setChords(LS.names,S.noCapo&&S.noCapo[s.id]?0:(s.capo||0))}catch(e){}
+   cw={cls:LS.cls,rd:[]};cw.un=L.on_("chord",c=>{cw.rd.push(GLM.reading(c,LS,L.lat,E.now()));if(cw.rd.length>6000)cw.rd.splice(0,2000)})}
   const cue=q("[data-cue]");cue.textContent="";
-  if(live)lis=listen(x=>x.bar>=0,(x,d)=>{const tol=Math.min(0.07,x.dt*0.35),m=median([...lis.hits.values()]);mark(x,Math.abs(d-m)<=tol?"good":"meh")},x=>mark(x,"miss"));
+  if(live)lis=listen(x=>x.bar>=0&&!lisBar(x.bar),(x,d)=>{const tol=Math.min(0.07,x.dt*0.35),m=median([...lis.hits.values()]);mark(x,Math.abs(d-m)<=tol?"good":"meh")},x=>mark(x,"miss"));
   setCTA("■ Stop",()=>{stopAll()},{cls:"stop"});
   activeStop=()=>{halt();results()};
   const per=six?3:2;let lastBar=-2;
-  player.start({pattern:B.pats[0],barPat:b=>B.pats[((b%B.N)+B.N)%B.N],bpm:bpm(),bars:B.bars.map(x=>x.chords),capo:s.capo,guitar:sound!=="click",click:sound!=="band",band:sound==="band"?0.9:0,countIn:true,liveClick:live,
+  player.start({pattern:B.pats[0],barPat:b=>B.pats[((b%B.N)+B.N)%B.N],bpm:bpm(),bars:B.bars.map(x=>x.chords),capo:s.capo,guitar:sound!=="click"||listenM,guitarBar:listenM?(b=>lisBar(b)||sound!=="click"):null,click:sound!=="band",clickBar:b=>clickM==="all"||(clickM==="alt"&&b%2===0),band:sound==="band"?0.9:0,countIn:true,liveClick:live,
    onCell:e=>{if(e.bar<0){if(e.cell%per===0)q("[data-cnt]").textContent=e.cell/per+1;return}
     if(e.bar!==lastBar){q("[data-cnt]").textContent="";if(lastBar>=0)barDone(lastBar);lastBar=e.bar;
      if(loopI==null&&e.bar>=B.N){finish();return}
      if(loopI!=null&&e.bar>0&&e.bar%B.N===0)loopPass(e.bar/B.N)}}});
   const dur=()=>player.dt*C;
   const tick=()=>{if(!running)return;const ctx=E.ac(),lat=(ctx.outputLatency||0)+(ctx.baseLatency||0);const pos=(E.now()-lat-player.t0)/dur()-1;
-   drawLane(pos);if(pos<0){nextUp(pos*C);lyrics(B.a,0)}else{const b=Math.floor(pos),bi=((b%B.N)+B.N)%B.N;if(loopI!=null||b<B.N){const ti=B.a+bi;lyrics(ti,(pos-b));nextUp((bi+pos-b)*C);where(ti)}}
+   drawLane(pos);if(pos<0){setFd(fadeAt(0));nextUp(pos*C);lyrics(B.a,0)}else{const b=Math.floor(pos),bi=((b%B.N)+B.N)%B.N;if(loopI!=null||b<B.N){const ti=B.ti[bi];setFd(fadeAt(bi));lyrics(ti,(pos-b));nextUp((bi+pos-b)*C);where(ti)}}
    raf=requestAnimationFrame(tick)};raf=requestAnimationFrame(tick)}
  function where(ti){const w=q("[data-where]");const sec=tl.bars[ti].sec,x=tl.secs[sec];const t=`${x.n} · bar ${ti-x.start+1} of ${x.end-x.start}`;if(w.textContent!==t)w.textContent=t;
   tl.secs.forEach((y,i)=>{const f=el.querySelector(`[data-pf="${i}"]`);if(!f)return;f.style.width=(loopI!=null&&i!==sec?0:i<sec?100:i>sec?0:100*(ti-y.start+1)/(y.end-y.start))+"%"})}
  function mark(x,cls){const k=x.bar+":"+x.cell;marks.set(k,cls);const n=el.querySelector(`[data-k="${k}"]`);if(n){n.classList.remove("good","meh","miss");n.classList.add(cls)}}
  /* after each bar: mark strums that never came, and close a part when its last bar is done */
- function barDone(b){if(!live||!lis)return;setTimeout(()=>{if(!lis)return;player.slots.filter(x=>x.bar===b&&x.sym!=="-"&&!lis.hits.has(x.t)).forEach(x=>mark(x,"miss"))},180);
-  const bi=((b%B.N)+B.N)%B.N,ti=B.a+bi,si=tl.bars[ti].sec;if(ti===tl.secs[si].end-1||(loopI!=null&&bi===B.N-1))setTimeout(()=>partDone(si,b),220)}
+ function barDone(b){if(!live||!lis||lisBar(b))return;if(cw)setTimeout(()=>chordBar(b),260);setTimeout(()=>{if(!lis)return;player.slots.filter(x=>x.bar===b&&x.sym!=="-"&&!lis.hits.has(x.t)).forEach(x=>mark(x,"miss"))},180);
+  const bi=((b%B.N)+B.N)%B.N,ti=B.ti[bi],si=tl.bars[ti].sec;if(B.lis)return;if(ti===tl.secs[si].end-1||(loopI!=null&&bi===B.N-1))setTimeout(()=>partDone(si,b),220)}
+ function chordBar(b){if(!cw)return;const sl=player.slots.filter(x=>x.bar===b&&x.chord);if(!sl.length)return;const segs=[];
+  sl.forEach(x=>{const l=segs[segs.length-1];if(l&&l.c===x.chord)l.t1=x.t+x.dt;else segs.push({c:x.chord,t0:x.t,t1:x.t+x.dt})});
+  segs.forEach((g,j)=>{const r=GLM.spanJudge(cw.rd,g.t0,g.t1,g.c,cw.cls);r.want=g.c;r.bar=b;cjs.push(r);cmarks.set(b+":"+j,r.st);const n=el.querySelector(`[data-cb="${b}:${j}"]`);if(n&&r.st!=="unclear")n.classList.add(r.st==="ok"?"cok":"cbad")})}
  function partDone(si,b){const x=tl.secs[si],len=Math.min(x.end-x.start,loopI!=null?B.N:99),sl=player.slots.filter(y=>y.bar>b-len&&y.bar<=b);if(!sl.filter(y=>y.sym!=="-").length)return;
   const r=grade(sl,lis.hits,lis.extras,player.dt,lvl===1?70:75,[B.pats[0]]),ot=onTime(r);secRes[si]=secRes[si]||[];secRes[si].push(ot);
   const f=el.querySelector(`[data-p="${si}"]`);if(f){f.classList.remove("r1","r2","r3","r0");f.classList.add("r"+stars(ot))}
@@ -678,8 +702,10 @@ function playBlock(el,s,o,done){const tl=songTimeline(s);let lvl=o.lvl||1;if(!le
  /* on time = heard, and within the tolerance of his own pulse */
  function onTime(r){if(!r.heard||!r.slots)return 0;const exp=r.slots.filter(y=>y.sym!=="-");if(!exp.length)return 0;let n=0;exp.forEach(y=>{if(r.hits.has(y.t)&&Math.abs(r.hits.get(y.t)-r.med)<=r.tol)n++});return Math.round(100*n/exp.length)}
  /* each time a loop comes round: show how it went and adjust the speed like a teacher would */
- function loopPass(k){if(!live)return;const sl=player.slots.filter(y=>y.bar>=(k-1)*B.N&&y.bar<k*B.N),r=grade(sl,lis.hits,lis.extras,player.dt,75,[B.pats[0]]),ot=onTime(r);passStats.push(ot);
+ function loopPass(k){if(!live)return;const sl=player.slots.filter(y=>y.bar>=(k-1)*B.N&&y.bar<k*B.N&&!lisBar(y.bar)),r=grade(sl,lis.hits,lis.extras,player.dt,75,[B.pats[0]]),ot=onTime(r);passStats.push(ot);
   const cue=q("[data-cue]");let msg=`Loop ${k}: <b>${ot}%</b> on time ${starTxt(stars(ot))}`;
+  /* the lane fades as he gets it, and comes back if he loses it */
+  if(S.paFadeAuto!==false&&!play){const f0=fade;if(ot>=80&&fade<2)fade++;else if(ot<60&&fade>fade0)fade--;if(fade!==f0){msg+=` · lane: ${FDL[fade].replace(/^Lane: /,"")}`;drawn=-99;const f=q("[data-fd]");if(f)f.textContent=FDL[fade]+" · fades as you get it"}}
   if(S.paAuto!==false&&passStats.length>=2){const a=passStats.slice(-2);if(a.every(v=>v>=90)&&pct<SPEED_MAX){pct+=5;msg+=` · faster: ${pct}%`;passStats=[];st.bpm=bpm();save();cue.innerHTML=msg;setTimeout(()=>{if(running)restart()},60);return}
    if(a.every(v=>v<60)&&pct>SPEED_MIN){pct-=5;msg+=` · slower: ${pct}%`;passStats=[];st.bpm=bpm();save();cue.innerHTML=msg;setTimeout(()=>{if(running)restart()},60);return}}
   cue.innerHTML=msg}
@@ -688,7 +714,7 @@ function playBlock(el,s,o,done){const tl=songTimeline(s);let lvl=o.lvl||1;if(!le
     "Next ›" always works, so a missed strum never traps him. */
  let wUn=[],wPos=0,wAnim=0,wIdx=0,wLap=0,wLast=-9,wN=0,wTap=0,wJust=null,wJustT=-9;
  const wTarget=()=>wLap*B.N+B.ev[wIdx].cell/C;
- function wShow(){const e=B.ev[wIdx],bar=Math.floor(e.cell/C);lyrics(B.a+bar,e.cell/C-bar+0.001);nextUp(e.cell+0.01);where(B.a+bar);q("[data-cnt]").textContent="";
+ function wShow(){const e=B.ev[wIdx],bar=Math.floor(e.cell/C);lyrics(B.ti[bar],e.cell/C-bar+0.001);nextUp(e.cell+0.01);where(B.ti[bar]);q("[data-cnt]").textContent="";
   q("[data-cue]").innerHTML=`Strum <b>${esc(e.c)}</b> when you're ready`;const inn=q("[data-in]");if(inn)inn.textContent="Next";q(".nn .nx").classList.remove("soon")}
  function wMove(to){cancelAnimationFrame(wAnim);const from=wPos,t0=performance.now();const f=()=>{const k=Math.min(1,(performance.now()-t0)/280),e=1-Math.pow(1-k,3);wPos=from+(to-from)*e;drawLane(wPos);if(k<1)wAnim=requestAnimationFrame(f)};f()}
  async function startWait(){stopAll();live=await micReady();running=true;marks.clear();drawn=-99;wIdx=0;wLap=0;wN=0;wTap=0;wJust=null;wPos=wTarget()-0.6;wMove(wTarget());wShow();
@@ -708,9 +734,9 @@ function playBlock(el,s,o,done){const tl=songTimeline(s);let lvl=o.lvl||1;if(!le
   el.innerHTML=`<div class="verdict pass"><div class="big">Through the whole song</div><div class="small mute">${wN} chord changes · ${wN-wTap} heard by the mic${wTap?` · ${wTap} moved on by tapping Next`:""}</div></div>
   <p class="line" style="text-align:center">${byMic?"Wait mode isn't scored: it's for getting the changes into your hands. Next, play it with the beat at a speed where you can keep going.":"Most chords moved on by tapping Next, so the “walk through” step stays open. Strum each chord to move on and it counts."}</p>`;
   setCTA("▶ Now with the beat",()=>{wait=false;S.paWait=false;save();B=build();ui()},{alt:[["↻ Walk through again",()=>{B=build();ui();startWait()}],["Back to the song",()=>done()]]})}
- function halt(){running=false;cancelAnimationFrame(raf);player.stop();if(stopMeter){stopMeter();stopMeter=null}wUn.forEach(f=>f());wUn=[];cancelAnimationFrame(wAnim)}
+ function halt(){running=false;cancelAnimationFrame(raf);player.stop();if(cw)cw.un();el.classList.remove("peek");if(stopMeter){stopMeter();stopMeter=null}wUn.forEach(f=>f());wUn=[];cancelAnimationFrame(wAnim)}
  function finish(){const slots=player.slots.filter(y=>y.bar>=0&&y.bar<B.N);setTimeout(()=>{activeStop=null;halt();results(slots)},400)}
- function results(slots0){const slots=slots0||player.slots.filter(y=>y.bar>=0);const L0=lis;if(lis){lis.stop()}lis=null;running=false;
+ function results(slots0){const slots=(slots0||player.slots.filter(y=>y.bar>=0)).filter(y=>!lisBar(y.bar));const L0=lis;if(lis){lis.stop()}lis=null;running=false;
   const barsPlayed=new Set(slots.map(y=>y.bar)).size;
   if(barsPlayed<2){ui();return}
   if(!live){el.innerHTML=`<div class="verdict"><div class="big">${loopI==null&&barsPlayed>=B.N?"Played to the end":"Stopped"}</div></div><p class="line" style="text-align:center">The mic is off, so there's no score this time. ${micCapable()?"":"Open the live site to have it listen."}</p>`;resultCTA(true,()=>{ui()},()=>done(),{nextLabel:"Done",againLabel:"↻ Play again"});return}
@@ -724,14 +750,20 @@ function playBlock(el,s,o,done){const tl=songTimeline(s);let lvl=o.lvl||1;if(!le
   else Object.entries(secRes).forEach(([si,v])=>{const nm=tl.secs[si].sec,b=Math.max(...v);cr.prac[nm]=Math.max(cr.prac[nm]||0,b)});
   tuneLat(r);save();speak(r.heard?`${ot} percent on time.`:"I couldn't hear enough to score that.");
   const parts=Object.entries(secRes).map(([si,v])=>[+si,Math.max(...v)]).sort((a,b)=>a[0]-b[0]),worst=parts.slice().sort((a,b)=>a[1]-b[1])[0];
+  const cs=cw&&cjs.length?GLM.chordSummary(cjs):null,memH=mem&&window.GLM?GLM.onMemRun(s,mem,{full,ot,chord:cs,peeks,sound}):"";
+  const nclk=r.heard&&ot>=80&&sound!=="band"&&clickM!=="off"?{all:"alt",alt:"off"}[clickM]:null;
   el.innerHTML=`<div class="verdict ${n>=2?"pass":"fail"}"><div class="stars big3">${starTxt(n)}</div><div class="num">${ot}<small>% on time</small></div><div class="small mute">${r.hit}% of strums heard · ${r.cons}% steady · ${bpm()} BPM (${pct}%)${full?" · whole song":loopI!=null?" · loop: "+esc(tl.secs[loopI].n):""}</div></div>
   ${unlock?`<p style="text-align:center;font-weight:600">${esc(unlock)}</p>`:""}
   <div class="tip"><b>${r.pass?"Keep doing this":"Fix this first"}</b><p>${esc(r.cue)}</p></div>
+  ${memH}
+  ${cs?`<div class="card" style="margin-top:10px"><b>Chords: ${cs.reliable?`${cs.ok} of ${cs.ok+cs.wrong} sounded right (${cs.acc}%)`:"not clear enough to check"}</b>${cs.worst.length&&cs.reliable?`<p class="small" style="margin-top:4px">${cs.worst.map(w=>`Where the song has <b>${esc(w.want)}</b>, ${w.n}× it sounded more like ${esc(w.heard)}.`).join(" ")}</p>`:""}<p class="small mute" style="margin-top:4px">${cs.unclear} of ${cs.total} chords I couldn't hear clearly (soft strums, or the click on top). I listen from a third of the way into each chord, once your fingers have landed. Chords that share most notes can be mixed up.</p></div>`:sound!=="click"&&live?`<p class="small mute" style="margin-top:8px">No chord check this time: with ${sound==="band"?"the band":"the app's guitar"} coming out of the speaker I'd hear its chords instead of yours. Use Click (or headphones) for a chord check.</p>`:""}
+  ${nclk?`<div class="card" style="margin-top:10px"><b>Your time is steady with the click ${clickM==="all"?"on every beat":"every other bar"}.</b><p class="small" style="margin-top:4px">Next: ${nclk==="alt"?"the click plays one bar, then goes quiet for a bar. You keep the beat in the gap.":"no click after the count-in. The lane still moves, so you can see if you drift."}</p><button data-nclk style="margin-top:6px">${CLKL[nclk]} →</button></div>`:""}
   ${parts.length>1?`<h3 style="margin-top:12px">Part by part</h3><div class="smap">${parts.map(([si,v])=>`<div class="pr2"><span><b>${esc(tl.secs[si].n)}</b></span><span><span class="stars">${starTxt(stars(v))}</span> ${v}%</span><button data-lp="${si}" aria-label="Loop ${esc(tl.secs[si].n)}">⟳</button></div>`).join("")}</div>`:""}
   ${worst&&parts.length>1&&worst[1]<80?`<p style="text-align:center;margin-top:10px"><button data-lp="${worst[0]}" class="pri">⟳ Loop ${esc(tl.secs[worst[0]].n)}, your weakest part</button></p>`:""}
   <details class="lim" style="margin-top:12px"><summary>Full timing report</summary>${window.GLF?GLF.report(r,{bpm:bpm(),prev:null,consMin:lvl===1?70:75}):""}</details>
   <p class="small mute" style="text-align:center;margin-top:8px">Stars: ★ 60% on time, ★★ 80%, ★★★ 92%. On time means the strum was heard and landed within ${Math.round(r.tol*1000)} ms of your own pulse.${play?"":" Practice runs don't change your saved stars: use Play on the song page for that."}</p>`;
-  el.querySelectorAll("[data-lp]").forEach(b=>b.onclick=()=>{activeStop=null;play=false;wait=false;loopI=+b.dataset.lp;B=build();ui()});
+  el.querySelectorAll("[data-lp]").forEach(b=>b.onclick=()=>{activeStop=null;play=false;mem=0;wait=false;loopI=+b.dataset.lp;B=build();ui()});
+  const nb=el.querySelector("[data-nclk]");if(nb)nb.onclick=()=>{clickM=nclk;S.paClick=nclk;save();B=build();ui();start()};
   resultCTA(n>=2,()=>{B=build();ui();start()},()=>done(),{nextLabel:"Done",againLabel:loopI!=null?"↻ Loop again":"↻ Play again"})}
  ui()}
 
@@ -772,7 +804,10 @@ function renderAcct(){const el=$("[data-acct]");if(!el)return;
 
 /* ---------- routing + start ---------- */
 function route(){stopAll();soloOn=false;setCTA(null);const h=location.hash.slice(1);
- if(h==="session")session();else if(h==="songs")songsView();else if(h.startsWith("song-"))songView(h.slice(5));else if(h==="tuner")tunerView();else if(h==="more")moreView();else if(h==="path")pathView();else todayView()}
+ if(h==="session")session();else if(h==="songs")songsView();else if(h.startsWith("song-"))songView(h.slice(5));else if(h==="tuner")tunerView();else if(h==="more")moreView();else if(h==="path")pathView();else if(h==="jam"&&window.GLM)solo(el=>GLM.jamView(el));else todayView()}
+/* musician.js gets the app's helpers it needs */
+if(window.GLM)GLM.init({S:()=>S,save,today,esc,chordSVG,setCTA,resultCTA,solo,back,micReady,speak,toast,stopAll,L,E,playBlock,changesBlock,songTimeline,
+ setStop:f=>{activeStop=f},lvlOf:s=>S.paLvl&&S.paLvl[s.id]||songGoal(s),bpmOf:s=>{const lv=S.paLvl&&S.paLvl[s.id]||songGoal(s),st=S.lv[lvKey(s.id,lv)];return st&&st.bpm||startBpm(s,lv)}});
 $("#prev").onclick=()=>{const f=backFn();f&&f()};
 $("#exit").onclick=()=>{stopAll();if(soloOn){soloOn=false;route()}else location.hash="today"};
 $("#help").onclick=()=>askSheet(soloOn?"a practice exercise":"today's session, block: "+(((S.sess&&S.sess.plan[S.sess.i])||{}).t||"summary"));

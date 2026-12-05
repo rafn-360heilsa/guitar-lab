@@ -160,6 +160,20 @@ input.txt{min-height:48px;padding:0 12px;border-radius:12px;border:1.5px solid v
 .seg.past span{color:var(--mute)}.seg.on span{color:var(--ink);background:color-mix(in srgb,var(--hot) 22%,transparent);border-radius:4px}.seg.on b{text-decoration:underline}
 .ctl{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}.ctl .row b{min-width:52px;text-align:center;font:700 22px var(--hd)}.ctl button{min-width:44px}
 button.chip{min-height:36px;padding:0 10px;border-color:var(--hot)}
+/* musicianship: lane fading, listen rounds, chord check, change cards, screen-off test, jam */
+.fd1 .nn [data-nd],.fd1 .nn [data-xd],.fd1 .nn [data-xn],.fd1 .nn [data-xh],.fd2 .nn [data-nd],.fd2 .nn [data-xd],.fd2 .nn [data-xn],.fd2 .nn [data-xh],.fd2 .nn [data-now],.fd2 .seg b{visibility:hidden}
+.peek .nn [data-now],.peek .nn [data-nd],.peek .seg b,.peek .lbar .cb b{visibility:visible!important}
+.lbar.f1 .ar i:not(.good):not(.meh):not(.miss),.lbar.f2 .ar i:not(.good):not(.meh):not(.miss){color:transparent}
+.lbar.f2 .cb{background:color-mix(in srgb,var(--line) 55%,transparent);border-left-color:var(--line)}.lbar.f2 .cb b{visibility:hidden}
+.lbar .cb.cok{box-shadow:inset 0 0 0 2.5px var(--ok)}.lbar .cb.cbad{box-shadow:inset 0 0 0 2.5px var(--bad)}.lbar .cb.cbad::after{content:"✗";position:absolute;right:6px;color:var(--bad);font-weight:700}
+.lbar.lis{background:color-mix(in srgb,#3e7bfa 9%,transparent)}.lbar.lis .ar{opacity:.45}
+.ctl.mus{justify-content:center}.ctl.mus button{font-size:15px}
+.legend{margin:4px 0 8px}.tcard{margin-top:10px}.tpic{display:grid;justify-items:center;margin:6px 0;color:var(--ink)}
+.tl{margin:6px 0 0;padding-left:18px;font-size:16px}.tl li{margin:4px 0}.tl li::marker{font-weight:700}
+.tl .k-stay::marker{color:var(--ok)}.tl .k-slide::marker{color:#3e7bfa}.tl .k-step::marker{color:var(--amb)}.tl .k-move::marker,.tl .k-block::marker{color:var(--wood)}
+.blind{position:fixed;inset:0;z-index:40;background:#000;color:#777;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px}
+.blind .bc{font:700 120px/1 var(--hd);color:var(--hot);min-height:120px}.blind p{margin:6px 0}
+.jbars{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.jbars span{padding:4px 10px;border-radius:8px;border:1.5px solid var(--line);font:700 18px var(--hd)}.jbars span.on{background:var(--hot);border-color:var(--hot);color:#fff}
 </style>
 </head>
 <body>
@@ -173,11 +187,12 @@ button.chip{min-height:36px;padding:0 10px;border-color:var(--hot)}
 </nav>
 <script src="awake.js?v=2"></script>
 <script src="config.js?v=10"></script>
-<script src="data.js?v=11"></script>
-<script src="engine.js?v=11"></script>
-<script src="live.js?v=12"></script>
+<script src="data.js?v=12"></script>
+<script src="engine.js?v=12"></script>
+<script src="live.js?v=13"></script>
 <script src="feedback.js?v=1"></script>
 <script src="songs.js?v=1"></script>
-<script src="app.js?v=16"></script>
+<script src="musician.js?v=1"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>

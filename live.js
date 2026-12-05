@@ -91,11 +91,12 @@ L.gate=()=>det?det.gate():0.012;L.ambient=()=>det?det.amb:0;L.Det=Det;
 function step(a){if(!det||det.sr!==sr)det=new Det(sr);det.strum=L.strum||0;det.cal=!!L.cal;det.soft=!!L.soft;const o=det.push(slice(a,N),(a+N/2)/sr);emit("level",{lev:det.cur,gate:det.gate()});if(o){if(o.weak)emit("weak",o);else{L.count=(L.count||0)+1;emit("onset",o)}}}
 function fftIn(re,im){const n=re.length;for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
  for(let len=2;len<=n;len<<=1){const a=-2*Math.PI/len,wr=Math.cos(a),wi=Math.sin(a);for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let k=0;k<len/2;k++){const h=i+k+len/2,vr=re[h]*cr-im[h]*ci,vi=re[h]*ci+im[h]*cr;re[h]=re[i+k]-vr;im[h]=im[i+k]-vi;re[i+k]+=vr;im[i+k]+=vi;const nr=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=nr}}}}
-function chordFrame(){const n=8192;const x=slice(writeAbs-n,n);let e=0;for(let i=0;i<n;i++)e+=x[i]*x[i];if(e/n<1e-6){emit("chord",{n:null});return}
+function chordFrame(){const n=8192;const x=slice(writeAbs-n,n);let e=0;for(let i=0;i<n;i++)e+=x[i]*x[i];if(e/n<1e-6){emit("chord",{n:null,t:(writeAbs-n/2)/sr});return}
  const re=new Float32Array(n),im=new Float32Array(n);for(let i=0;i<n;i++)re[i]=x[i]*(0.5-0.5*Math.cos(2*Math.PI*i/(n-1)));fftIn(re,im);const c=new Float32Array(12);
  for(let k=1;k<n/2;k++){const f=k*sr/n;if(f<75||f>1100)continue;const pc=((Math.round(12*Math.log2(f/440)+69)%12)+12)%12;c[pc]+=re[k]*re[k]+im[k]*im[k]}let t=0;for(const v of c)t+=v;if(t>0)for(let i=0;i<12;i++)c[i]/=t;
- let best=null,bs=-1,cl=0;cands.forEach(({n:nm,T})=>{let dot=0,cn=0,en=0;for(let p=0;p<12;p++){if(T.has(p)){dot+=c[p];en+=c[p]}cn+=c[p]*c[p]}const cos=dot/Math.sqrt(cn*T.size||1);if(cos>bs){bs=cos;best=nm;cl=en}});
- emit("chord",{n:best,score:bs,clarity:cl})}
+ let best=null,bs=-1,cl=0;const all=[];cands.forEach(({n:nm,T})=>{let dot=0,cn=0,en=0;for(let p=0;p<12;p++){if(T.has(p)){dot+=c[p];en+=c[p]}cn+=c[p]*c[p]}const cos=dot/Math.sqrt(cn*T.size||1);all.push([nm,cos]);if(cos>bs){bs=cos;best=nm;cl=en}});
+ /* t: the middle of the analysed audio, on the same clock as onsets; all: every candidate's score, so a caller can weigh them */
+ emit("chord",{n:best,score:bs,clarity:cl,t:(writeAbs-n/2)/sr,all})}
 /* Pitch of a short mono frame (YIN-style difference function, then a multi-period refinement so the reading is good to about a cent).
    Picks the shortest period that is as good as the best one, which avoids both octave-down and octave-up slips. */
 function pitchOf(x,fs,fmin,fmax){fmin=fmin||62;fmax=fmax||420;const n=x.length;let m0=0;for(let i=0;i<n;i++)m0+=x[i];m0/=n;

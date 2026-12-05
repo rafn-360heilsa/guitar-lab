@@ -85,7 +85,7 @@ Player.prototype.start=function(o){ac();this.stop();Object.assign(this,{o,on:tru
  const tick=()=>{while(this.next<ctx.currentTime+0.15){this.sched(this.next);this.next+=this.dt;this.cell++;if(this.cell>=c){this.cell=0;this.bar++}}};this.iv=setInterval(tick,25);tick();
  const frame=()=>{if(!this.on)return;while(this.q.length&&this.q[0].t<=ctx.currentTime){const e=this.q.shift();o.onCell&&o.onCell(e)}requestAnimationFrame(frame)};requestAnimationFrame(frame)};
 Player.prototype.sched=function(t){const o=this.o,c=this.cell,b=this.bar,pat=b>=0&&o.barPat?o.barPat(b):o.pattern,sym=pat[c];const beat=c%this.per===0;
- if(o.click!==false||b<0)click(t,c===0?2:beat?1:0,o.liveClick);let chord=null;
+ if((o.click!==false&&(!o.clickBar||b<0||o.clickBar(b)))||b<0)click(t,c===0?2:beat?1:0,o.liveClick);let chord=null;
  if(b>=0&&o.bars&&o.bars.length){const bb=o.bars[b%o.bars.length];chord=bb[Math.min(bb.length-1,Math.floor(c*bb.length/this.cells))]}else if(b>=0)chord=o.chord||null;
  if(b>=0&&o.band&&chord)band(t,c,this.cells,chord,o.capo||0,o.band,this.dt);
  if(b>=0&&sym!=="-"&&o.guitar!==false&&(!o.guitarBar||o.guitarBar(b))){if(o.muted||!chord)mutedStrum(t,sym);else strum(t,this.CH,chord,sym,o.capo||0)}

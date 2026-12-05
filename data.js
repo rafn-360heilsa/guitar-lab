@@ -14,7 +14,11 @@ const CH = {
   "A7sus4":[[-1],[0,0],[2,1],[2,2],[3,3],[3,4]],
   "F (mini)":[[-1],[-1],[3,3],[2,2],[1,1],[1,1]],
   "E7":[[0,0],[2,2],[0,0],[1,1],[0,0],[0,0]],
-  "Cadd9":[[-1],[3,2],[2,1],[0,0],[3,3],[3,4]]
+  "Cadd9":[[-1],[3,2],[2,1],[0,0],[3,3],[3,4]],
+  "A7":[[-1],[0,0],[2,2],[0,0],[2,3],[0,0]],
+  "D7":[[-1],[-1],[0,0],[2,2],[1,1],[2,3]],
+  "E":[[0,0],[2,2],[2,3],[1,1],[0,0],[0,0]],
+  "Dm":[[-1],[-1],[0,0],[2,2],[3,3],[1,1]]
 };
 /* One line per chord: the thing a teacher would say while you place it. */
 const TIP = {
@@ -31,7 +35,11 @@ const TIP = {
   "A7sus4":"Ring and pinky stay parked. Skip the thick string.",
   "F (mini)":"Lay the index flat across the two thin strings, 1st fret.",
   "E7":"Middle finger on the 5th string, index on the 3rd string, 1st fret.",
-  "Cadd9":"Ring and pinky stay parked. Middle and index step over to the 5th and 4th strings."
+  "Cadd9":"Ring and pinky stay parked. Middle and index step over to the 5th and 4th strings.",
+  "A7":"A with the middle string left open: two fingers on the 2nd fret, a gap between them.",
+  "D7":"A small upside-down triangle: index on the 1st fret, B string.",
+  "E":"Em plus the index finger on the G string, 1st fret.",
+  "Dm":"Like D, but the index drops to the 1st fret on the high E string."
 };
 /* Why a string usually goes dead in each chord shape is worked out in the app from the fingering. */
 const PAT = {
