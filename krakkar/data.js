@@ -30,6 +30,7 @@ const LEVELS=[
  {id:"gledi",t:"Óðurinn til gleðinnar",ic:"🎻",kind:"song",tune:"gledi",bpm:100,st:["🦅","örn"]},
  {id:"bjollur",t:"Jólabjöllur",ic:"🔔",kind:"song",tune:"bjollur",bpm:110,st:["🦌","hreindýr"]},
  {g:"Meira",id:"ga",t:"Strengur 3",ic:"🟢",kind:"notes",seq:"G3 A3 G3 A3 B3 A3 G3 G3 A3 B3 C4 B3 A3 G3",say:"G og A á streng 3",st:["🐕","hundur"]},
- {id:"abcd",t:"ABCD lagið",ic:"🔤",kind:"song",tune:"abcd",bpm:100,st:["🐈","köttur"]}];
+ {id:"abcd",t:"ABCD lagið",ic:"🔤",kind:"song",tune:"abcd",bpm:100,st:["🐈","köttur"]},
+ {g:"Frjálst",id:"jam",t:"Frjálst spil",ic:"🎉",kind:"jam",free:true,st:["🦄","einhyrningur"]}];
 root.GK={STR,NOTE,IS,TUNES,LEVELS,T};
 })(window);
