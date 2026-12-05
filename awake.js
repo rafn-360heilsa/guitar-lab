@@ -22,7 +22,7 @@ const API_WORKS=HAS_API&&!(IOS&&STANDALONE&&IOS_VER!=null&&IOS_VER<18.04);
 const USE_VIDEO=IOS||!API_WORKS;
 
 const A={err:null};
-let lock=null,video=null,last=Date.now(),busy=false;
+let lock=null,video=null,last=Date.now(),busy=false,lastRetry=0;
 
 const lockOn=()=>!!(lock&&!lock.released);
 const videoOn=()=>!!(video&&!video.paused&&!video.ended);
@@ -37,7 +37,11 @@ async function hold(){
    try{lock=await navigator.wakeLock.request("screen");A.err=null}
    catch(e){lock=null;A.err=(e&&e.name)||"error"}
   }
-  if(USE_VIDEO||!lockOn()){
+  /* On iPhone a playing video fights the mic for the audio session: iOS pauses it whenever the mic or the app's
+     sounds start, and restarting it can interrupt the mic and make sounds stutter. So when a real wake lock is held,
+     the video stays off; it is only the fallback when there is no working lock. */
+  if(API_WORKS&&lockOn()&&videoOn()){try{video.pause()}catch(e){}}
+  else if(!(API_WORKS&&lockOn())&&(USE_VIDEO||!lockOn())){
    try{await playVideo()}catch(e){A.err=A.err||((e&&e.name)||"video")}
   }
  }finally{busy=false}
@@ -51,7 +55,7 @@ async function playVideo(){
   video.style.cssText="position:fixed;left:0;top:0;width:1px;height:1px;opacity:0.01;pointer-events:none;z-index:-1";
   video.src=VIDEO;document.body.appendChild(video);
   // iOS pauses inline video when the audio setup changes (mic on/off); start it again.
-  video.addEventListener("pause",()=>{if(wanted())setTimeout(hold,300)});
+  video.addEventListener("pause",()=>{if(API_WORKS&&lockOn())return;const n=Date.now();if(wanted()&&!(API_WORKS&&lockOn())&&n-lastRetry>5000){lastRetry=n;setTimeout(hold,300)}});
  }
  if(video.paused)await video.play();
 }
@@ -59,7 +63,7 @@ function letGo(){
  if(lock){try{lock.release()}catch(e){}lock=null}
  if(video&&!video.paused)video.pause();
 }
-function touched(){last=Date.now();if(!on()||(USE_VIDEO&&!videoOn())||(HAS_API&&!lockOn()))hold()}
+function touched(){last=Date.now();if(!on()||(HAS_API&&!lockOn())||(USE_VIDEO&&!videoOn()&&!(API_WORKS&&lockOn())))hold()}
 
 ["pointerdown","touchstart","touchend","keydown","click"].forEach(t=>document.addEventListener(t,touched,{capture:true,passive:true}));
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){last=Date.now();hold()}else if(video&&!video.paused)video.pause()});
