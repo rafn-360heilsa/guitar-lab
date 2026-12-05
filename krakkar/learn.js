@@ -15,14 +15,15 @@ const svgPt=(svg,ev)=>{const p=svg.createSVGPoint();p.x=ev.clientX;p.y=ev.client
 const shake=el=>{el.classList.remove("shake");void el.offsetWidth;el.classList.add("shake")};
 const sy=i=>24+30*i;/* string rows in K.neckSVG */
 const strOfY=y=>Math.max(0,Math.min(5,Math.round((y-24)/30)));
-const SKIN="#f3c79b",SKIN2="#e0a877";
+/* skin and wood are kept clearly apart in colour so no picture can be misread */
+const SKIN="#f8d9bd",SKIN2="#c98f62",WOOD="#c9772e",WOOD2="#7a4a1c";
 
 /* ---------- pictures ---------- */
 function guitarSVG(){const fy=[80,97,113,128,142,155,167,178];
  return`<svg viewBox="0 0 200 400" class="gtr" role="img" aria-label="Gítar">
- <g data-t="bukur"><path d="M100 194 C42 194 40 248 64 266 C22 288 26 390 100 390 C174 390 178 288 136 266 C160 248 158 194 100 194Z" fill="#eaa865" stroke="#9c5a26" stroke-width="3"/></g>
- <g data-t="hljodop"><circle cx="100" cy="262" r="21" fill="#3a2414" stroke="#9c5a26" stroke-width="4"/></g>
- <g data-t="stoll"><rect x="70" y="330" width="60" height="13" rx="4" fill="#4a2c17"/></g>
+ <g data-t="bukur"><path d="M100 190 C30 190 26 250 52 270 C4 296 10 392 100 392 C190 392 196 296 148 270 C174 250 170 190 100 190Z" fill="${WOOD}" stroke="${WOOD2}" stroke-width="3"/></g>
+ <g data-t="hljodop"><circle cx="100" cy="258" r="24" fill="#3a2414" stroke="#f3e2c0" stroke-width="4"/></g>
+ <g data-t="stoll"><rect x="62" y="330" width="76" height="14" rx="4" fill="#4a2c17"/></g>
  <g data-t="hals"><rect x="86" y="62" width="28" height="146" fill="#8a5a36"/></g>
  <g data-t="bond">${fy.map(y=>`<rect x="86" y="${y-1.5}" width="28" height="3" fill="#efe3c8"/><rect x="80" y="${y-6}" width="40" height="12" fill="transparent"/>`).join("")}</g>
  <g data-t="haus"><path d="M84 62 L80 10 Q100 2 120 10 L116 62Z" fill="#6b3f22"/></g>
@@ -39,8 +40,8 @@ function kidSVG(v){const ang=v==="down"?18:v==="flat"?0:-16,cx=92,cy=146,r=ang*M
  <circle cx="92" cy="${headY+(v==="flat"?4:0)}" r="2.6" fill="#1d2433"/><circle cx="108" cy="${headY+(v==="flat"?4:0)}" r="2.6" fill="#1d2433"/><path d="M92 ${headY+10} Q100 ${headY+15} 108 ${headY+10}" stroke="#1d2433" stroke-width="2" fill="none"/>
  <g transform="rotate(${ang} ${cx} ${cy})"><g transform="translate(${cx} ${cy}) ${sc} translate(${-cx} ${-cy})">
   <rect x="${cx+20}" y="${cy-5}" width="64" height="10" fill="#8a5a36"/><rect x="${cx+82}" y="${cy-7}" width="16" height="14" rx="3" fill="#6b3f22"/>
-  <ellipse cx="${cx-30}" cy="${cy}" rx="30" ry="29" fill="#eaa865" stroke="#9c5a26" stroke-width="2.5"/><ellipse cx="${cx+2}" cy="${cy}" rx="22" ry="22" fill="#eaa865" stroke="#9c5a26" stroke-width="2.5"/><ellipse cx="${cx-16}" cy="${cy}" rx="17" ry="26" fill="#eaa865"/>
-  <circle cx="${cx-4}" cy="${cy}" r="8" fill="#3a2414"/></g></g>
+  <ellipse cx="${cx-30}" cy="${cy}" rx="30" ry="29" fill="${WOOD}" stroke="${WOOD2}" stroke-width="2.5"/><ellipse cx="${cx+2}" cy="${cy}" rx="22" ry="22" fill="${WOOD}" stroke="${WOOD2}" stroke-width="2.5"/><ellipse cx="${cx-16}" cy="${cy}" rx="17" ry="26" fill="${WOOD}"/>
+  <circle cx="${cx-4}" cy="${cy}" r="8" fill="#3a2414" stroke="#f3e2c0" stroke-width="2"/><rect x="${cx-40}" y="${cy-7}" width="6" height="14" rx="2" fill="#4a2c17"/><path d="M${cx-36} ${cy-3} L${cx+96} ${cy-3} M${cx-36} ${cy} L${cx+96} ${cy} M${cx-36} ${cy+3} L${cx+96} ${cy+3}" stroke="#f7f3ea" stroke-width=".8"/></g></g>
  <path d="M78 88 Q62 120 ${cx-14} ${cy-4}" stroke="${SKIN}" stroke-width="10" fill="none" stroke-linecap="round"/>
  <path d="M122 88 Q${(122+hx)/2+6} ${Math.min(hy,120)-6} ${hx-6} ${hy}" stroke="${SKIN}" stroke-width="10" fill="none" stroke-linecap="round"/><circle cx="${hx-6}" cy="${hy}" r="7" fill="${SKIN}"/></svg>`}
 
@@ -56,15 +57,20 @@ function handSVG(side,lab,o){o=o||{};const mir=side==="R",X=x=>mir?220-x:x;
  if(o.cap)s+=`<text x="110" y="226" class="hcap">${esc(o.cap)}</text>`;
  return s+"</svg>"}
 
-/* the strings seen from above at the sound hole, with the right hand: fingers rest below string 1, the thumb plucks down.
-   bad: fingers fall into the sound hole */
-function thumbSVG(bad,arrow){let s=`<svg viewBox="0 0 340 200" class="thumb"><rect x="0" y="0" width="340" height="200" rx="16" fill="#eaa865"/><circle cx="150" cy="96" r="70" fill="#3a2414"/>`;
+/* the top of the guitar at the sound hole with the right hand lying over it: blue sleeve, palm, four fingers with nails resting
+   below string 1, and the thumb (with its nail) on a string. bad: the whole hand has slid up and the fingers hang into the sound hole */
+function thumbSVG(bad,arrow){let s=`<svg viewBox="0 0 340 236" class="thumb"><rect x="0" y="0" width="340" height="236" rx="16" fill="${WOOD}"/><circle cx="120" cy="94" r="62" fill="#3a2414" stroke="#7a4a1c" stroke-width="5"/>`;
  STR.forEach((st,i)=>{const y=34+i*24;s+=`<line x1="0" x2="340" y1="${y}" y2="${y}" stroke="#f7f3ea" stroke-width="${4.4-i*0.55}"/><circle cx="16" cy="${y}" r="10" fill="${st.col}"/><text x="16" y="${y+4.5}" class="tsn">${st.n}</text>`});
- const fy=bad?118:176,fx=bad?[150,176,202,228]:[196,222,248,274];
- fx.forEach((x,i)=>{s+=`<ellipse cx="${x}" cy="${fy-(i===0||i===3?0:4)}" rx="12" ry="15" fill="${SKIN}" stroke="${SKIN2}" stroke-width="2"/>`});
- s+=`<path d="M250 200 Q246 120 196 84" stroke="${SKIN}" stroke-width="24" fill="none" stroke-linecap="round"/><ellipse cx="192" cy="80" rx="15" ry="12" fill="${SKIN}" stroke="${SKIN2}" stroke-width="2"/>`;
- if(arrow)s+=`<path d="M164 64 L164 104" stroke="#ff6b2c" stroke-width="6" stroke-linecap="round" class="pulse"/><path d="M154 96 L164 112 L174 96" fill="#ff6b2c" class="pulse"/>`;
- if(bad)s+=`<text x="300" y="56" class="bigx">✗</text>`;
+ const dy=bad?-66:0,O=`stroke="${SKIN2}" stroke-width="2.5"`;
+ s+=`<g transform="translate(0 ${dy})">`;
+ /* sleeve and palm */
+ s+=`<rect x="292" y="150" width="60" height="64" rx="10" fill="#3e7bfa"/><rect x="286" y="146" width="14" height="72" rx="6" fill="#2b5fd0"/><rect x="214" y="144" width="82" height="76" rx="24" fill="${SKIN}" ${O}/>`;
+ /* four fingers pointing left, each with a nail */
+ [0,1,2,3].forEach(i=>{const y=164+i*15,x=[150,140,144,158][i];s+=`<rect x="${x}" y="${y}" width="${232-x}" height="14" rx="7" fill="${SKIN}" ${O}/><rect x="${x+3}" y="${y+3}" width="11" height="8" rx="4" fill="#fff" opacity=".75"/>`});
+ /* thumb: short and wide, pointing up to string 4, with a nail */
+ s+=`<g transform="rotate(-24 240 156)"><rect x="228" y="84" width="26" height="80" rx="13" fill="${SKIN}" ${O}/><rect x="233" y="88" width="16" height="13" rx="6" fill="#fff" opacity=".75"/></g></g>`;
+ if(arrow)s+=`<g class="pulse"><path d="M176 62 L176 100" stroke="#ff6b2c" stroke-width="7" stroke-linecap="round"/><path d="M164 92 L176 112 L188 92Z" fill="#ff6b2c"/></g>`;
+ if(bad)s+=`<text x="300" y="60" class="bigx">✗</text>`;
  return s+"</svg>"}
 
 /* close-up of one string over frets 1..3, for "where do I press". marks: [{x,ok}] */
