@@ -65,16 +65,29 @@ function strum(t,CH,chord,dir,capo,vel){const fs=chordFreqs(CH,chord,capo);let l
  voices.forEach(v=>{try{v.stop(t+0.01)}catch(e){}});voices=[];list.forEach(([f],j)=>voices.push(note(t+j*(dir==="U"?0.008:0.012),f,(vel||0.22)*(dir==="U"?0.7:1))))}
 function mutedStrum(t,dir){const len=Math.floor(ctx.sampleRate*0.05),b=ctx.createBuffer(1,len,ctx.sampleRate),d=b.getChannelData(0);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,3);const s=ctx.createBufferSource();s.buffer=b;const f=ctx.createBiquadFilter();f.type="bandpass";f.frequency.value=dir==="U"?2500:1600;const g=ctx.createGain();g.gain.value=dir==="U"?0.35:0.5;s.connect(f).connect(g).connect(master);s.start(t)}
 function click(t,level,live){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=live?1900:level===2?1600:level===1?1100:800;const v=level===2?0.35:level===1?0.22:0.05;g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(v,t+0.004);g.gain.exponentialRampToValueAtTime(0.0001,t+0.055);o.connect(g).connect(master);o.start(t);o.stop(t+0.07)}
+/* A small band under the song: kick on 1 and 3, snare on 2 and 4, soft hats, and a bass note on the chord's root. */
+const ROOT={C:0,"C#":1,Db:1,D:2,"D#":3,Eb:3,E:4,F:5,"F#":6,Gb:6,G:7,"G#":8,Ab:8,A:9,"A#":10,Bb:10,B:11};
+let noiseBuf=null;function noise(){if(!noiseBuf){const n=Math.floor(ctx.sampleRate*0.3);noiseBuf=ctx.createBuffer(1,n,ctx.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1}return noiseBuf}
+function drum(t,kind,v){if(kind==="k"){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.setValueAtTime(120,t);o.frequency.exponentialRampToValueAtTime(45,t+0.12);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(0.0001,t+0.25);o.connect(g).connect(master);o.start(t);o.stop(t+0.3);return}
+ const s=ctx.createBufferSource();s.buffer=noise();const f=ctx.createBiquadFilter(),g=ctx.createGain();f.type=kind==="s"?"bandpass":"highpass";f.frequency.value=kind==="s"?1800:7000;const len=kind==="s"?0.16:0.04;
+ g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(0.0001,t+len);s.connect(f).connect(g).connect(master);s.start(t);s.stop(t+len+0.02)}
+function bass(t,freq,dur,v){const o=ctx.createOscillator(),f=ctx.createBiquadFilter(),g=ctx.createGain();o.type="triangle";o.frequency.value=freq;f.type="lowpass";f.frequency.value=600;
+ g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(v,t+0.01);g.gain.setValueAtTime(v*0.8,t+dur*0.7);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);o.connect(f).connect(g).connect(master);o.start(t);o.stop(t+dur+0.02)}
+function rootFreq(chord,capo){const m=/^([A-G][#b]?)/.exec(chord||"");if(!m)return 0;const pc=(ROOT[m[1]]+(capo||0))%12;let f=65.406*Math.pow(2,pc/12);if(f<82)f*=2;return f}
+function band(t,c,cells,chord,capo,lev,dt){const v=typeof lev==="number"?lev:1,six=cells===6,beat=six?(c%3===0):(c%2===0),bn=six?c/3:c/2;
+ if(six){if(c===0)drum(t,"k",0.5*v);if(c===3)drum(t,"s",0.18*v)}else{if(c===0||c===4)drum(t,"k",0.5*v);if(c===2||c===6)drum(t,"s",0.2*v)}
+ drum(t,"h",(beat?0.05:0.03)*v);const f=rootFreq(chord,capo);if(f&&(c===0||(!six&&c===4)||(six&&c===3)))bass(t,f,(six?3:4)*(dt||0.25)*0.9,0.32*v)}
 function tone(freq){ac();note(ctx.currentTime+0.02,freq,0.5)}
 
 /* Player: pattern + bars + clicks, with a visual callback per cell */
 function Player(CH){this.CH=CH;this.on=false}
-Player.prototype.start=function(o){ac();this.stop();Object.assign(this,{o,on:true,cell:0,bar:o.countIn?-1:0,q:[],slots:[]});const c=o.pattern.length,per=c===6?3:2;this.dt=60/o.bpm/per;this.per=per;this.cells=c;this.next=ctx.currentTime+0.1;
+Player.prototype.start=function(o){ac();this.stop();Object.assign(this,{o,on:true,cell:0,bar:o.countIn?-1:0,q:[],slots:[]});const c=o.pattern.length,per=c===6?3:2;this.dt=60/o.bpm/per;this.per=per;this.cells=c;this.next=ctx.currentTime+0.1;this.t0=this.next;
  const tick=()=>{while(this.next<ctx.currentTime+0.15){this.sched(this.next);this.next+=this.dt;this.cell++;if(this.cell>=c){this.cell=0;this.bar++}}};this.iv=setInterval(tick,25);tick();
  const frame=()=>{if(!this.on)return;while(this.q.length&&this.q[0].t<=ctx.currentTime){const e=this.q.shift();o.onCell&&o.onCell(e)}requestAnimationFrame(frame)};requestAnimationFrame(frame)};
 Player.prototype.sched=function(t){const o=this.o,c=this.cell,b=this.bar,pat=b>=0&&o.barPat?o.barPat(b):o.pattern,sym=pat[c];const beat=c%this.per===0;
  if(o.click!==false||b<0)click(t,c===0?2:beat?1:0,o.liveClick);let chord=null;
  if(b>=0&&o.bars&&o.bars.length){const bb=o.bars[b%o.bars.length];chord=bb[Math.min(bb.length-1,Math.floor(c*bb.length/this.cells))]}else if(b>=0)chord=o.chord||null;
+ if(b>=0&&o.band&&chord)band(t,c,this.cells,chord,o.capo||0,o.band,this.dt);
  if(b>=0&&sym!=="-"&&o.guitar!==false&&(!o.guitarBar||o.guitarBar(b))){if(o.muted||!chord)mutedStrum(t,sym);else strum(t,this.CH,chord,sym,o.capo||0)}
  const ev={t,cell:c,bar:b,chord,sym,dt:this.dt};this.q.push(ev);this.slots.push(ev);if(this.slots.length>1200)this.slots.shift()};
 Player.prototype.stop=function(){this.on=false;clearInterval(this.iv);this.q=[];voices.forEach(v=>{try{v.stop()}catch(e){}});voices=[]};

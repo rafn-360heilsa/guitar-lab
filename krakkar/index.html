@@ -134,6 +134,15 @@ button.pri{background:var(--hot);color:#fff;border-radius:16px;font-weight:800;p
 .dots{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:6px 0}.dots span{width:34px;height:34px;border-radius:50%;background:var(--c);color:#fff;font:800 17px/34px var(--hd);position:relative}.dots span.so{box-shadow:0 0 0 4px #ffd43b}.dots span.ok::after{content:"✓";position:absolute;right:-5px;top:-7px;font-size:13px;line-height:1;background:var(--ok);border-radius:50%;padding:2px 3px}
 .rep .rule{font-size:15px;opacity:.75}
 .foreldri{text-align:left;margin-top:8px;font-size:15px}.foreldri summary{font-weight:700;min-height:36px;display:flex;align-items:center;cursor:pointer}.foreldri p{font-size:15px}
+
+/* songs: the note lane */
+.klane{position:relative;overflow:hidden;background:#fff;border-radius:20px;box-shadow:0 3px 0 #c9dbea;margin:10px 0}
+.ktr{position:absolute;left:0;top:0;bottom:0;will-change:transform}
+.kstr{position:absolute;left:-400px;width:9000px;height:4px;margin-top:-2px;background:var(--c);opacity:.45;border-radius:2px}
+.kn{position:absolute;height:40px;margin-top:-20px;border-radius:20px;background:var(--c);color:#fff;display:flex;align-items:center;padding-left:13px;font:800 22px var(--hd);box-shadow:0 3px 0 #0002}
+.kn.hit{background:var(--ok);transform:scale(1.08)}.kn.late{background:var(--sun);color:var(--ink)}.kn.so{opacity:.35}
+.kph{position:absolute;left:52px;top:0;bottom:0;width:8px;border-radius:4px;background:var(--hot);opacity:.85;box-shadow:0 0 12px var(--hot)}
+.kcnt{position:absolute;inset:0;display:grid;place-items:center;font:800 64px var(--hd);color:var(--hot);pointer-events:none}
 </style>
 </head>
 <body>
@@ -142,6 +151,6 @@ button.pri{background:var(--hot);color:#fff;border-radius:16px;font-weight:800;p
 <script src="data.js?v=5"></script>
 <script src="engine.js?v=5"></script>
 <script src="live.js?v=7"></script>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

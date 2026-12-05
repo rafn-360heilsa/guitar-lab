@@ -13,7 +13,8 @@ const CH = {
   "G (anchor)":[[3,2],[2,1],[0,0],[0,0],[3,3],[3,4]],
   "A7sus4":[[-1],[0,0],[2,1],[2,2],[3,3],[3,4]],
   "F (mini)":[[-1],[-1],[3,3],[2,2],[1,1],[1,1]],
-  "E7":[[0,0],[2,2],[0,0],[1,1],[0,0],[0,0]]
+  "E7":[[0,0],[2,2],[0,0],[1,1],[0,0],[0,0]],
+  "Cadd9":[[-1],[3,2],[2,1],[0,0],[3,3],[3,4]]
 };
 /* One line per chord: the thing a teacher would say while you place it. */
 const TIP = {
@@ -29,7 +30,8 @@ const TIP = {
   "G (anchor)":"Ring and pinky stay parked. Only two fingers move.",
   "A7sus4":"Ring and pinky stay parked. Skip the thick string.",
   "F (mini)":"Lay the index flat across the two thin strings, 1st fret.",
-  "E7":"Middle finger on the 5th string, index on the 3rd string, 1st fret."
+  "E7":"Middle finger on the 5th string, index on the 3rd string, 1st fret.",
+  "Cadd9":"Ring and pinky stay parked. Middle and index step over to the 5th and 4th strings."
 };
 /* Why a string usually goes dead in each chord shape is worked out in the app from the fingering. */
 const PAT = {
@@ -55,35 +57,61 @@ const RUNGS = [
   {id:"r5",pat:"folk",bpm:60,t:"The ghost beat",line:"On beat 3 the hand swings down but misses the strings.",why:"This is the strum for most of your songs."},
   {id:"r6",pat:"folk",bpm:90,t:"Folk strum at speed",line:"Same pattern, faster and looser.",why:"Speed comes from a relaxed wrist, not effort."}
 ];
-/* Songs in learning order. bpm is the record's tempo on this chart's grid (approximate). need = rung that unlocks level 3. */
+/* Songs in learning order. bpm is the record's tempo on this chart's grid (approximate). need = rung that unlocks level 3.
+   secs: each section's chord cycle (bars), how many bars it runs (len), bars per lyric line (bpl, a number or a list), inst = no singing.
+   form: the song from start to finish, by section name. The play-along follows form; loops and the daily session use the cycles.
+   Forms are a faithful outline of the record, not a transcription: lengths are rounded to whole lines. */
 const SONGS = [
  {id:"horse",t:"A Horse with No Name",a:"America",capo:0,bpm:122,pat:"folk",need:"r5",
   chords:["Em","D6/9"],pairs:[["Em","D6/9"]],
-  secs:[{n:"Whole song",bars:[["Em"],["D6/9"]]}],tip:"Two bars, over and over. Change chord on beat 1."},
+  secs:[{n:"Intro",bars:[["Em"],["D6/9"]],len:4,inst:true},{n:"Verse",bars:[["Em"],["D6/9"]],len:16,bpl:2},{n:"Chorus",bars:[["Em"],["D6/9"]],len:16,bpl:2},{n:"Outro",bars:[["Em"],["D6/9"]],len:8,inst:true}],
+  form:["Intro","Verse","Chorus","Verse","Chorus","Verse","Chorus","Outro"],
+  tip:"Two bars, over and over. Change chord on beat 1."},
+ {id:"time",t:"Time",a:"Hans Zimmer (Inception)",capo:0,bpm:60,pat:"folk",need:"r5",inst:true,
+  chords:["Am","Em","G","D"],pairs:[["Am","Em"],["Em","G"],["G","D"],["D","Am"]],
+  secs:[{n:"Quiet start",bars:[["Am"],["Em"],["G"],["D"]],len:8,inst:true},{n:"Build",bars:[["Am"],["Em"],["G"],["D"]],len:16,inst:true},{n:"Full",bars:[["Am"],["Em"],["G"],["D"]],len:16,inst:true},{n:"Peak",bars:[["Am"],["Em"],["G"],["D"]],len:16,inst:true},{n:"Fade out",bars:[["Am"],["Em"],["G"],["D"]],len:8,inst:true}],
+  form:["Quiet start","Build","Full","Peak","Fade out"],
+  tip:"Four chords, one bar each, the whole way through. The music grows: start soft and get bigger with every part."},
  {id:"freefall",t:"Free Fallin'",a:"Tom Petty",capo:3,bpm:84,pat:"folk",need:"r5",simple:true,
   chords:["D","Dsus4","A"],pairs:[["D","Dsus4"],["D","A"]],
-  secs:[{n:"Whole song",bars:[["D","Dsus4"],["D","A"]]}],tip:"The pinky flicks on and off for Dsus4. Everything else stays."},
+  secs:[{n:"Intro",bars:[["D","Dsus4"],["D","A"]],len:4,inst:true},{n:"Verse",bars:[["D","Dsus4"],["D","A"]],len:16,bpl:4},{n:"Chorus",bars:[["D","Dsus4"],["D","A"]],len:16,bpl:4},{n:"Solo",bars:[["D","Dsus4"],["D","A"]],len:8,inst:true},{n:"Outro",bars:[["D","Dsus4"],["D","A"]],len:8,inst:true}],
+  form:["Intro","Verse","Verse","Chorus","Verse","Chorus","Solo","Chorus","Outro"],
+  tip:"The pinky flicks on and off for Dsus4. Everything else stays."},
  {id:"heaven",t:"Knockin' on Heaven's Door",a:"Bob Dylan",capo:0,bpm:138,pat:"folk",need:"r5",
   chords:["G","D","Am","C"],pairs:[["G","D"],["D","Am"],["D","C"]],
-  secs:[{n:"Whole song",bars:[["G"],["D"],["Am"],["Am"],["G"],["D"],["C"],["C"]]}],tip:"G and D get one bar each. Am and C get two."},
+  secs:[{n:"Intro",bars:[["G"],["D"],["Am"],["Am"],["G"],["D"],["C"],["C"]],len:8,inst:true},{n:"Verse",bars:[["G"],["D"],["Am"],["Am"],["G"],["D"],["C"],["C"]],len:8,bpl:4},{n:"Chorus",bars:[["G"],["D"],["Am"],["Am"],["G"],["D"],["C"],["C"]],len:16,bpl:4},{n:"Outro",bars:[["G"],["D"],["Am"],["Am"],["G"],["D"],["C"],["C"]],len:16,inst:true}],
+  form:["Intro","Verse","Chorus","Verse","Chorus","Outro"],
+  tip:"G and D get one bar each. Am and C get two."},
  {id:"badmoon",t:"Bad Moon Rising",a:"Creedence Clearwater Revival",capo:0,bpm:180,pat:"rock",need:"r3",
   chords:["D","A","G"],pairs:[["D","A"],["A","G"],["G","D"]],
-  secs:[{n:"Verse",bars:[["D"],["A","G"],["D"],["D"]]},{n:"Chorus",bars:[["G"],["G"],["D"],["D"],["A"],["G"],["D"],["D"]]}],tip:"In the verse, A and G share bar 2."},
+  secs:[{n:"Intro",bars:[["D"],["A","G"],["D"],["D"]],len:4,inst:true},{n:"Verse",bars:[["D"],["A","G"],["D"],["D"]],len:16,bpl:4},{n:"Chorus",bars:[["G"],["G"],["D"],["D"],["A"],["G"],["D"],["D"]],len:8,bpl:[2,2,4]},{n:"Solo",bars:[["D"],["A","G"],["D"],["D"]],len:16,inst:true}],
+  form:["Intro","Verse","Chorus","Verse","Chorus","Solo","Verse","Chorus","Chorus"],
+  tip:"In the verse, A and G share bar 2."},
  {id:"standby",t:"Stand By Me",a:"Ben E. King",capo:2,bpm:118,pat:"folk",need:"r5",
   chords:["G","Em","C","D"],pairs:[["G","Em"],["Em","C"],["C","D"]],
-  secs:[{n:"Whole song",bars:[["G"],["G"],["Em"],["Em"],["C"],["D"],["G"],["G"]]}],tip:"One eight-bar loop for the whole song."},
+  secs:[{n:"Intro",bars:[["G"],["G"],["Em"],["Em"],["C"],["D"],["G"],["G"]],len:8,inst:true},{n:"Verse",bars:[["G"],["G"],["Em"],["Em"],["C"],["D"],["G"],["G"]],len:16,bpl:4},{n:"Chorus",bars:[["G"],["G"],["Em"],["Em"],["C"],["D"],["G"],["G"]],len:16,bpl:4},{n:"Instrumental",bars:[["G"],["G"],["Em"],["Em"],["C"],["D"],["G"],["G"]],len:16,inst:true}],
+  form:["Intro","Verse","Chorus","Verse","Chorus","Instrumental","Chorus"],
+  tip:"One eight-bar loop for the whole song."},
  {id:"letitbe",t:"Let It Be",a:"The Beatles",capo:0,bpm:72,pat:"half",need:"r4",simple:true,
   chords:["C","G","Am","F (mini)"],pairs:[["C","G"],["Am","F (mini)"],["F (mini)","C"]],
-  secs:[{n:"Verse",bars:[["C","G"],["Am","F (mini)"],["C","G"],["F (mini)","C"]]},{n:"Chorus",bars:[["Am","G"],["F (mini)","C"],["C","G"],["F (mini)","C"]]}],tip:"Two chords in every bar. Change on beats 1 and 3."},
+  secs:[{n:"Intro",bars:[["C","G"],["Am","F (mini)"],["C","G"],["F (mini)","C"]],len:4,inst:true},{n:"Verse",bars:[["C","G"],["Am","F (mini)"],["C","G"],["F (mini)","C"]],len:8,bpl:2},{n:"Chorus",bars:[["Am","G"],["F (mini)","C"],["C","G"],["F (mini)","C"]],len:4,bpl:2},{n:"Solo",bars:[["C","G"],["Am","F (mini)"],["C","G"],["F (mini)","C"]],len:8,inst:true}],
+  form:["Intro","Verse","Chorus","Verse","Chorus","Chorus","Solo","Chorus","Verse","Chorus","Chorus"],
+  tip:"Two chords in every bar. Change on beats 1 and 3."},
  {id:"wish",t:"Wish You Were Here",a:"Pink Floyd",capo:0,bpm:120,pat:"folk",need:"r5",simple:true,
   chords:["C","D","Am","G"],pairs:[["C","D"],["D","Am"],["Am","G"]],
-  secs:[{n:"Verse",bars:[["C"],["C"],["D"],["D"],["Am"],["Am"],["G"],["G"],["D"],["D"],["C"],["C"],["Am"],["Am"],["G"],["G"]]}],tip:"Every chord lasts two bars. Learn the intro riff later."},
+  secs:[{n:"Verse",bars:[["C"],["C"],["D"],["D"],["Am"],["Am"],["G"],["G"],["D"],["D"],["C"],["C"],["Am"],["Am"],["G"],["G"]],len:16,bpl:2},{n:"Solo",bars:[["C"],["C"],["D"],["D"],["Am"],["Am"],["G"],["G"],["D"],["D"],["C"],["C"],["Am"],["Am"],["G"],["G"]],len:16,inst:true}],
+  form:["Verse","Verse","Solo","Verse","Verse","Solo"],
+  tip:"Every chord lasts two bars. Learn the intro riff later."},
  {id:"halle",t:"Hallelujah",a:"Leonard Cohen",capo:0,bpm:56,pat:"six",need:"r1",six:true,simple:true,
   chords:["C","Am","F (mini)","G","E7"],pairs:[["C","Am"],["F (mini)","G"],["E7","Am"]],
-  secs:[{n:"Verse, first half",bars:[["C"],["Am"],["C"],["Am"],["F (mini)"],["G"],["C"],["G"]]},{n:"Verse, second half",bars:[["C"],["F (mini)","G"],["Am"],["F (mini)"],["G"],["E7"],["Am"],["Am"]]},{n:"Chorus",bars:[["F (mini)"],["F (mini)"],["Am"],["Am"],["F (mini)"],["F (mini)"],["C","G"],["C","G"]]}],tip:"Count six in every bar: ONE two three FOUR five six."},
+  secs:[{n:"Intro",bars:[["C"],["Am"],["C"],["Am"]],len:4,inst:true},{n:"Verse",bars:[["C"],["Am"],["C"],["Am"],["F (mini)"],["G"],["C"],["G"],["C"],["F (mini)","G"],["Am"],["F (mini)"],["G"],["E7"],["Am"],["Am"]],len:16,bpl:[2,2,4,2,2,4]},{n:"Chorus",bars:[["F (mini)"],["F (mini)"],["Am"],["Am"],["F (mini)"],["F (mini)"],["C","G"],["C","G"]],len:8,bpl:2}],
+  form:["Intro","Verse","Chorus","Verse","Chorus","Verse","Chorus","Verse","Chorus","Chorus"],
+  tip:"Count six in every bar: ONE two three FOUR five six."},
  {id:"wonder",t:"Wonderwall",a:"Oasis",capo:2,bpm:174,pat:"folk",need:"r6",simple:true,
-  chords:["Em7","G (anchor)","Dsus4","A7sus4"],pairs:[["Em7","G (anchor)"],["G (anchor)","Dsus4"],["Dsus4","A7sus4"]],
-  secs:[{n:"Verse",bars:[["Em7"],["G (anchor)"],["Dsus4"],["A7sus4"]]}],tip:"Ring and pinky never move. The strum here is a simpler stand-in for the record's."}
+  chords:["Em7","G (anchor)","Dsus4","A7sus4","Cadd9"],pairs:[["Em7","G (anchor)"],["G (anchor)","Dsus4"],["Dsus4","A7sus4"],["Cadd9","Dsus4"]],
+  secs:[{n:"Intro",bars:[["Em7"],["G (anchor)"],["Dsus4"],["A7sus4"]],len:8,inst:true},{n:"Verse",bars:[["Em7"],["G (anchor)"],["Dsus4"],["A7sus4"]],len:16,bpl:4},{n:"Pre-chorus",bars:[["Cadd9"],["Dsus4"],["Em7"],["Em7"],["Cadd9"],["Dsus4"],["Em7"],["Em7"],["Cadd9"],["Dsus4"],["Em7"],["Em7"],["Cadd9"],["Dsus4"],["A7sus4"],["A7sus4"]],len:16,bpl:4},{n:"Chorus",bars:[["Cadd9"],["Em7"],["G (anchor)"],["Em7"]],len:16,bpl:4}],
+  form:["Intro","Verse","Pre-chorus","Verse","Pre-chorus","Chorus","Chorus"],
+  tip:"Ring and pinky never move. The strum here is a simpler stand-in for the record's."}
 ];
 const LEVELS = [null,
   {n:"Level 1",d:"One strum per chord"},

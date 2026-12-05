@@ -377,10 +377,10 @@ function tunerWidget(el,o){o=o||{};const NAMES=["E","A","D","G","B","E"],NUM=[6,
 
 
 /* ---------- session planner ---------- */
-function songCfg(s,lvl,secI){const sec=s.secs[secI%s.secs.length],key=lvKey(s.id,lvl),i=SONGS.indexOf(s);
- return{key,kick:`${s.t} · ${LEVELS[lvl].n}${s.secs.length>1?" · "+sec.n:""}`,title:levelName(s,lvl),capo:s.capo,bars:sec.bars,pats:levelPats(s,lvl,sec.bars),bpm:startBpm(s,lvl),cap:s.bpm,secs:60,cons:lvl===1?70:75,
+function songCfg(s,lvl,secI){const ps=pracSecs(s),sec=ps[secI%ps.length],key=lvKey(s.id,lvl),i=SONGS.indexOf(s);
+ return{key,kick:`${s.t} · ${LEVELS[lvl].n}${ps.length>1?" · "+sec.n:""}`,title:levelName(s,lvl),capo:s.capo,bars:sec.bars,pats:levelPats(s,lvl,sec.bars),bpm:startBpm(s,lvl),cap:s.bpm,secs:60,cons:lvl===1?70:75,
   line:lvl===1?"Strum once on each chord and let it ring. Use the time to get the next shape ready.":lvl===2?"Steady downs. Keep strumming through the changes, even if a chord arrives late.":s.tip,
-  onPass:()=>{const was=S["u"+s.id+lvl];S["u"+s.id+lvl]=1;if(was)return"";const m=[];if(lvl===2&&SONGS[i+1])m.push(`New song unlocked: ${SONGS[i+1].t}.`);if(lvl<3&&levelOpen(s,lvl+1))m.push(`Level ${lvl+1} of this song is now open.`);return m.join(" ")}}}
+  onPass:()=>{const was=S["u"+s.id+lvl];S["u"+s.id+lvl]=1;if(was)return"";const m=[];if(lvl===2&&SONGS[i+1])m.push(`Next up: ${SONGS[i+1].t}.`);if(lvl<3&&levelOpen(s,lvl+1))m.push(`Level ${lvl+1} of this song is now open.`);return m.join(" ")}}}
 function weakPair(s){const p=[...s.pairs].sort((a,b)=>best(a)-best(b))[0];if(p&&best(p)<GOAL)return p;const n=SONGS[SONGS.indexOf(s)+1];if(n){const q=[...n.pairs].sort((a,b)=>best(a)-best(b))[0];if(q&&best(q)<GOAL)return q}return null}
 function buildPlan(){if(!S.placed)return[
   {k:"info",t:"Welcome",m:0,kick:"Day one",title:"Let's find your level",line:"Four short tests, about five minutes. I listen, then build your plan around what I hear.",cta:"Start"},
@@ -456,47 +456,187 @@ function pathView(){nav("today");mode(false);setCTA(null);const nr=nextRung();
  <h2 style="margin-top:14px">Songs</h2><div class="path">${SONGS.map((s,i)=>`<div class="pr ${lvPass(s.id,3)?"done":songOpen(i)?"cur":""}"><span class="ck">${lvPass(s.id,3)?"✓":songOpen(i)?"":"🔒"}</span><span><b>${esc(s.t)}</b><br><span class="lv3">${[1,2,3].map(l=>`<i class="${lvPass(s.id,l)?"on":""}"></i>`).join("")}</span></span></div>`).join("")}</div>
  <h2 style="margin-top:14px">Chord changes</h2><p class="small mute">Best clean changes in one minute. ${GOAL} is song-ready.</p><div class="path">${[...new Map(SONGS.flatMap(s=>s.pairs).map(p=>[p.join("|"),p])).values()].filter(p=>best(p)).map(p=>`<div class="pr ${best(p)>=GOAL?"done":""}"><span class="ck">${best(p)>=GOAL?"✓":""}</span><span><b>${esc(p[0])} ⇄ ${esc(p[1])}</b> · ${best(p)}</span></div>`).join("")||`<p class="small mute">None measured yet.</p>`}</div>`}
 
-/* ---------- songs ---------- */
-function songsView(){nav("songs");mode(false);setCTA(null);
- view.innerHTML=`<h1>Your songs</h1><p class="line">Each song has three levels. Passing level 2 unlocks the next song.</p><div class="songs">${SONGS.map((s,i)=>{const open=songOpen(i);return `<a class="card song ${open?"":"lock"}" ${open?`href="#song-${s.id}"`:""}><span><b>${esc(s.t)}</b><br><span class="small mute">${esc(s.a)}${s.capo?" · capo "+s.capo:""}${open?"":" · locked"}</span></span><span class="lv3">${[1,2,3].map(l=>`<i class="${lvPass(s.id,l)?"on":""}"></i>`).join("")}</span></a>`}).join("")}</div>`}
-let secSel=0,curSong=null;
-function songView(id){nav("songs");mode(false);setCTA(null);const s=song(id);if(!s||!songOpen(SONGS.indexOf(s)))return songsView();if(curSong!==id){curSong=id;secSel=0}const sec=s.secs[secSel];
- view.innerHTML=`<a class="link" href="#songs">← Songs</a><h1>${esc(s.t)}</h1><p class="line">${esc(s.a)}${s.capo?` · <b>capo ${s.capo}</b>`:""} · about ${s.bpm} BPM on the record${s.simple?" · simplified chart":""}</p>
- ${s.secs.length>1?`<div class="tabs2">${s.secs.map((x,i)=>`<button data-s="${i}" class="${i===secSel?"on":""}">${esc(x.n)}</button>`).join("")}</div>`:""}
- <div class="chart">${sec.bars.map(b=>`<div class="bar">${b.map(esc).join("<span class='mute'>/</span>")}</div>`).join("")}</div><p class="small mute">${esc(s.tip)}</p>
- <div class="lvb">${[1,2,3].map(l=>{const open=levelOpen(s,l),st=S.lv[lvKey(s.id,l)];return `<button data-l="${l}" ${open?"":"disabled"}><span style="color:var(--ink);font-weight:600;font-size:17px">${LEVELS[l].n}: ${esc(levelName(s,l))}<span>${open?(st?`${st.bpm} BPM${st.pass?" · passed":""}`:`starts at ${startBpm(s,l)} BPM`):`opens when you pass “${esc(rung(l===2?"r1":s.need).t)}” on the strumming ladder`}</span></span><b>${st&&st.pass?"✓":open?"▶":"🔒"}</b></button>`}).join("")}</div>
- <h3>Chords</h3><div class="chords" style="margin-top:8px">${s.chords.map(c=>`<button data-c="${esc(c)}">${chordSVG(c,84,null)}<span>${esc(c)}${S.chords[c]?" ✓":""}</span></button>`).join("")}</div>
- <h3 style="margin-top:16px">Sing-along sheet</h3><div data-sheet style="margin-top:8px"></div>
+/* ---------- songs: a guided play-along, start to finish ----------
+   The song moves past a playhead: chords and strum arrows arrive in time, the next chord shows a few beats early,
+   his own lyrics sit under the lane with the word he's on lit up. Any part can be looped; speed 50–125%.
+   The mic marks every strum as it lands, each part gets its own mark, and the end shows a score. */
+const SPEED_MIN=50,SPEED_MAX=125;
+const pa=id=>{S.pa=S.pa||{};return S.pa[id]||(S.pa[id]={best:{},runs:0})};
+const pracSecs=s=>{const seen=new Set();return s.secs.filter(x=>!x.inst).concat(s.secs.filter(x=>x.inst)).filter(x=>{const k=JSON.stringify(x.bars);if(seen.has(k))return false;seen.add(k);return true})};
+function songTimeline(s){const txt=(S.sheets||{})[s.id];let sh=null;if(txt&&!s.inst){try{sh=GLS.prepare(s,txt)}catch(e){sh=null}}
+ let tl=GLS.buildTimeline(s,sh);if(!tl.bars.length)tl=GLS.buildTimeline(s,null);tl.sheet=sh;return tl}
+const stars=p=>p>=92?3:p>=80?2:p>=60?1:0;
+const starTxt=n=>"★★★".slice(0,n)+"☆☆☆".slice(0,3-n);
+const HUE={};const hueOf=c=>{if(HUE[c]==null){const base=bare0(c);let h=0;for(const ch of base)h=(h*31+ch.charCodeAt(0))%360;HUE[c]=h}return HUE[c]};
+const bare0=c=>String(c).replace(/\s*\(.*\)$/,"");
+
+function songsView(){nav("songs");mode(false);setCTA(null);const f=focusSong();
+ view.innerHTML=`<h1>Your songs</h1><p class="line">Play any song from start to finish. The chords come to you in time, with your own lyrics underneath.</p><div class="songs">${SONGS.map((s,i)=>{const p=pa(s.id),bs=Object.values(p.best||{}),avg=bs.length?Math.round(bs.reduce((a,b)=>a+b,0)/bs.length):null;
+  return `<a class="card song" href="#song-${s.id}"><span><b>${esc(s.t)}</b>${s===f?` <span class="chip" style="border-color:var(--hot)">Next up</span>`:""}<br><span class="small mute">${esc(s.a)}${s.capo?" · capo "+s.capo:""} · ${s.chords.length} chords${(S.sheets||{})[s.id]?" · 🎤 your lyrics":s.inst?" · no singing":""}</span></span><span class="small" style="text-align:right">${avg!=null?`<span class="stars">${starTxt(stars(avg))}</span><br><span class="mute">${avg}%</span>`:`<span class="mute">▶</span>`}</span></a>`}).join("")}</div>`}
+
+let curSong=null;
+function songView(id){nav("songs");mode(false);const s=song(id);if(!s)return songsView();curSong=id;const tl=songTimeline(s),p=pa(s.id),lv=S.paLvl&&S.paLvl[id]||songGoal(s);
+ const lvlBtns=[1,2,3].map(l=>{const open=levelOpen(s,l);return`<button data-l="${l}" class="${l===lv?"on":""}" ${open?"":"disabled"} title="${open?"":esc("Opens when you pass “"+rung(l===2?"r1":s.need).t+"” on the strumming ladder")}">${l}<small>${esc(levelName(s,l))}</small></button>`}).join("");
+ view.innerHTML=`<a class="link" href="#songs">← Songs</a><h1>${esc(s.t)}</h1><p class="line">${esc(s.a)}${s.capo?` · <b>capo ${s.capo}</b>`:""} · about ${s.bpm} BPM${s.simple?" · simplified chart":""}</p>
+ <div class="card"><h3>Level</h3><div class="lvsel">${lvlBtns}</div>${[2,3].filter(l=>!levelOpen(s,l)).map(l=>`<p class="small mute">Level ${l} opens when you pass “${esc(rung(l===2?"r1":s.need).t)}” on the strumming ladder (Today).</p>`).join("")}</div>
+ <h3 style="margin-top:16px">The song</h3><p class="small mute">Tap ⟳ to loop one part. ${tl.fromSheet?"Parts come from your lyrics sheet.":""}</p>
+ <div class="smap">${tl.secs.map((x,i)=>{const b=p.best[x.sec];const cyc=[...new Set(tl.bars.slice(x.start,x.end).map(b=>b.chords.join("/")))];return`<div class="pr2"><span><b>${esc(x.n)}</b> <span class="small mute">${x.end-x.start} bars</span><br><span class="small">${cyc.slice(0,6).map(esc).join(" · ")}</span></span><span class="small">${b!=null?`<span class="stars">${starTxt(stars(b))}</span>`:""}</span><button data-loop="${i}" aria-label="Loop ${esc(x.n)}">⟳</button></div>`}).join("")}</div>
+ <h3 style="margin-top:16px">Chords</h3><p class="small mute">Tap one to check it string by string.</p><div class="chords" style="margin-top:8px">${s.chords.map(c=>`<button data-c="${esc(c)}">${chordSVG(c,84,null)}<span>${esc(c)}${S.chords[c]?" ✓":""}</span></button>`).join("")}</div>
+ ${s.inst?`<p class="small mute" style="margin-top:16px">No singing in this one, so there are no lyrics to add.</p>`:`<h3 style="margin-top:16px">Your lyrics</h3><div data-sheet style="margin-top:8px"></div>`}
+ <details class="lim" style="margin-top:16px"><summary>Short loops (the old practice mode)</summary><div class="lvb">${[1,2,3].map(l=>{const open=levelOpen(s,l),st=S.lv[lvKey(s.id,l)];return `<button data-ol="${l}" ${open?"":"disabled"}><span style="color:var(--ink);font-weight:600;font-size:17px">${LEVELS[l].n}: ${esc(levelName(s,l))}<span>${open?(st?`${st.bpm} BPM${st.pass?" · passed":""}`:`starts at ${startBpm(s,l)} BPM`):"locked"}</span></span><b>${st&&st.pass?"✓":open?"▶":"🔒"}</b></button>`}).join("")}</div></details>
  <p class="small mute" style="margin-top:14px">Hear the original: <a href="https://open.spotify.com/search/${encodeURIComponent(s.t+" "+s.a)}" target="_blank" rel="noopener">Spotify</a> · <a href="https://www.youtube.com/results?search_query=${encodeURIComponent(s.t+" "+s.a)}" target="_blank" rel="noopener">YouTube</a></p>`;
- sheetCard(view.querySelector("[data-sheet]"),s);
- view.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{secSel=+b.dataset.s;songView(id)});
- view.querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>solo(el=>loopBlock(el,songCfg(s,+b.dataset.l,secSel),()=>back("song-"+id))));
- view.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>solo(el=>doctorBlock(el,{chord:b.dataset.c},()=>back("song-"+id))))}
-/* ---------- sing-along sheets: the words and chords Rafn pastes in himself (the app ships none) ---------- */
-const CHORD_RE=/^(?:[A-G][#b♯♭]?(?:maj|min|m|dim|aug|sus|add)?\d*(?:sus\d|add\d)?(?:\/(?:[A-G][#b♯♭]?|\d+))?|N\.?C\.?|x\d+|\|+|-+)$/;
-const isChordLine=l=>{const t=l.trim().split(/\s+/).filter(Boolean);return t.length>0&&t.every(x=>CHORD_RE.test(x))&&t.some(x=>/^[A-G]/.test(x))};
-function sheetHTML(txt){return txt.replace(/\t/g,"    ").split("\n").map(l=>/^\s*\[.*\]\s*$/.test(l)?`<span class="sec">${esc(l.trim())}</span>`:isChordLine(l)?`<span class="ch">${esc(l)}</span>`:esc(l.replace(/\[([A-G][^\]\s]{0,6})\]/g,"\u0001$1\u0002")).replace(/\u0001/g,'<b class="ch">').replace(/\u0002/g,"</b>")).join("\n")}
-function sheetCard(el,s){const txt=(S.sheets||{})[s.id];const find=`https://www.ultimate-guitar.com/search.php?search_type=title&value=${encodeURIComponent(s.t+" "+s.a)}`;
- const edit=()=>{el.innerHTML=`<p class="small mute" style="margin:0 0 8px">Paste the words with the chord names on the line above them, the way chord sites show them. Pick a version that uses ${s.capo?`capo ${s.capo} and `:""}these chords: <b>${s.chords.map(esc).join(", ")}</b>. It's saved to your own account only.</p><textarea data-tx style="min-height:220px;font-family:ui-monospace,Menlo,monospace;font-size:14px" placeholder="[Verse]&#10;Em          D6/9&#10;your words go here">${esc(txt||"")}</textarea><div class="row" style="margin-top:8px"><button class="pri" data-sv>Save sheet</button>${txt?`<button data-cx>Cancel</button><button data-rm>Remove</button>`:""}<a class="link" href="${find}" target="_blank" rel="noopener">Find a chord sheet</a></div>`;
-  el.querySelector("[data-sv]").onclick=()=>{const v=el.querySelector("[data-tx]").value.replace(/\r/g,"").slice(0,8000).trimEnd();S.sheets=S.sheets||{};if(v.trim())S.sheets[s.id]=v;else delete S.sheets[s.id];save();sheetCard(el,s)};
-  const cx=el.querySelector("[data-cx]");if(cx)cx.onclick=()=>sheetCard(el,s);const rm=el.querySelector("[data-rm]");if(rm)rm.onclick=()=>{delete S.sheets[s.id];save();sheetCard(el,s)}};
- if(!txt){el.innerHTML=`<p class="small mute" style="margin:0 0 8px">Add the words with the chords above them, and you get a sing-along view that scrolls at the song's tempo.</p><div class="row"><a class="link" href="${find}" target="_blank" rel="noopener">1. Find a chord sheet and copy it</a></div><div class="row" style="margin-top:6px"><button class="pri" data-pc>2. Paste from clipboard</button><button data-add>Type it in</button></div>`;el.querySelector("[data-add]").onclick=edit;
-  el.querySelector("[data-pc]").onclick=async()=>{let v="";try{v=(await navigator.clipboard.readText()||"").replace(/\r/g,"").slice(0,8000).trimEnd()}catch(e){}
-   if(v.trim().length<20){toast(v.trim()?"That looks too short to be a song sheet. Paste it here instead.":"Couldn't read the clipboard. Paste it here instead.");edit();return}
-   S.sheets=S.sheets||{};S.sheets[s.id]=v;save();toast("Sheet saved");sheetCard(el,s)};return}
- el.innerHTML=`<div class="row"><button class="pri" data-go>▶ Sing along</button><button data-ed>Edit</button></div><pre class="sheet" style="max-height:220px;overflow:auto;margin-top:8px">${sheetHTML(txt)}</pre>`;
- el.querySelector("[data-ed]").onclick=edit;el.querySelector("[data-go]").onclick=()=>solo(v=>sheetBlock(v,s,()=>back("song-"+s.id)))}
-function sheetBlock(el,s,done){const txt=(S.sheets||{})[s.id]||"";let on=false,raf=0,last=0,acc=0,speed=S.scroll||22,click=S.sheetClick!==false,big=S.sheetBig||0;
- el.innerHTML=`<p class="kick">${esc(s.t)}${s.capo?` · capo ${s.capo}`:""} · ${s.bpm} BPM</p><div class="row sp" style="margin:6px 0 10px"><span class="row"><button data-f="-1" aria-label="Smaller text">A−</button><button data-f="1" aria-label="Bigger text">A+</button></span><span class="row"><button data-v="-4" aria-label="Scroll slower">Slower</button><button data-v="4" aria-label="Scroll faster">Faster</button></span><button data-ck></button></div><pre class="sheet" data-sh>${sheetHTML(txt)}</pre><div style="height:60vh"></div>`;
- const sh=el.querySelector("[data-sh]"),ck=el.querySelector("[data-ck]"),fs=()=>{sh.style.fontSize=(15+big*2)+"px"},lab=()=>{ck.textContent="Click: "+(click?"on":"off");ck.classList.toggle("on",click)};fs();lab();
- el.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{big=Math.max(-2,Math.min(6,big+ +b.dataset.f));S.sheetBig=big;save();fs()});
- el.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{speed=Math.max(6,Math.min(80,speed+ +b.dataset.v));S.scroll=speed;save();toast(`Scroll speed ${speed}`)});
- ck.onclick=()=>{click=!click;S.sheetClick=click;save();lab();if(on){halt();go()}};
- const tick=t=>{if(!on)return;if(last){acc+=(t-last)/1000*speed;const px=Math.floor(acc);if(px>0){acc-=px;scrollBy(0,px)}}last=t;raf=requestAnimationFrame(tick)};
- const halt=()=>{on=false;cancelAnimationFrame(raf);last=0;player.stop()};
- const cta=()=>setCTA(on?"Pause":"▶ Start",()=>{if(on)halt();else go();cta()},{cls:on?"stop":"",sec:"Done",secFn:()=>{halt();activeStop=null;done()}});
- function go(){on=true;last=0;if(click)player.start({pattern:"--------",bpm:s.bpm>130?s.bpm/2:s.bpm,guitar:false,click:true,countIn:false,onCell:()=>{}});raf=requestAnimationFrame(tick)}
- activeStop=()=>{halt()};cta()}
+ if(!s.inst)sheetCard(view.querySelector("[data-sheet]"),s);
+ const setL=l=>{S.paLvl=S.paLvl||{};S.paLvl[id]=l;save();songView(id)};
+ view.querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>setL(+b.dataset.l));
+ view.querySelectorAll("[data-loop]").forEach(b=>b.onclick=()=>solo(el=>playBlock(el,s,{lvl:lv,loop:+b.dataset.loop},()=>back("song-"+id))));
+ view.querySelectorAll("[data-ol]").forEach(b=>b.onclick=()=>solo(el=>loopBlock(el,songCfg(s,+b.dataset.ol,0),()=>back("song-"+id))));
+ view.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>solo(el=>doctorBlock(el,{chord:b.dataset.c},()=>back("song-"+id))));
+ setCTA("▶ Play the whole song",()=>solo(el=>playBlock(el,s,{lvl:lv},()=>back("song-"+id))))}
+
+/* ---------- your lyrics: paste once, see what the app understood ---------- */
+function sheetCard(el,s){const txt=(S.sheets||{})[s.id]||"";const find=`https://www.ultimate-guitar.com/search.php?search_type=title&value=${encodeURIComponent(s.t+" "+s.a)}`;
+ const readout=v=>{if(!v.trim())return`<p class="small mute">Nothing pasted yet.</p>`;const sh=GLS.prepare(s,v),tl=GLS.buildTimeline(s,sh),sm=GLS.summary(s,sh,tl);const m=[];
+  if(!tl.lines.length)m.push(`<p class="bad">I couldn't find any lyric lines in that. Paste the words, with or without the chords above them.</p>`);
+  else m.push(`<p class="ok">✓ I read <b>${sm.lines} lines</b> in ${esc(sm.parts)}.</p>`);
+  if(sm.sheetChords.length){if(sm.shift)m.push(`<p class="amb">This sheet is written in another key. I've moved its chords to this song's shapes${s.capo?` (capo ${s.capo})`:""}.</p>`);
+   if(sm.unknown.length)m.push(`<p class="amb">I don't know how to place ${sm.unknown.map(esc).join(", ")}. Those words follow the nearest chord I do know.</p>`);else m.push(`<p class="small">Chords: ${sm.chords.map(esc).join(", ")} ✓</p>`)}
+  else if(tl.lines.length)m.push(`<p class="small mute">No chords in the paste, so each line gets the song's usual length.</p>`);
+  return m.join("")};
+ const edit=()=>{el.innerHTML=`<div class="card"><p class="small" style="margin:0 0 8px"><b>1.</b> <a href="${find}" target="_blank" rel="noopener">Find the song on a chord site</a>, select the words and chords, and copy.<br><b>2.</b> Tap in the box below, then tap <b>Paste</b>.</p>
+  <textarea data-tx rows="9" style="width:100%;font-family:ui-monospace,Menlo,monospace;font-size:14px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);padding:8px" placeholder="Paste here. Chords on the line above the words, or [Am] inside the words, or just the words.">${esc(txt)}</textarea>
+  <div class="row" style="margin-top:6px"><button data-pc>Paste from clipboard</button>${txt?`<button data-rm>Remove</button>`:""}</div><div data-ro style="margin-top:8px">${readout(txt)}</div>
+  <div class="row" style="margin-top:8px"><button class="pri" data-sv>Save lyrics</button>${txt?`<button data-cx>Cancel</button>`:""}</div><p class="small mute" style="margin-top:6px">Saved to your own account only. The app never shares it.</p></div>`;
+  const ta=el.querySelector("[data-tx]"),ro=el.querySelector("[data-ro]");let t=0;ta.oninput=()=>{clearTimeout(t);t=setTimeout(()=>ro.innerHTML=readout(ta.value),250)};
+  ta.addEventListener("paste",()=>setTimeout(()=>ro.innerHTML=readout(ta.value),60));
+  el.querySelector("[data-pc]").onclick=async()=>{let v="";try{v=await navigator.clipboard.readText()||""}catch(e){}
+   if(!v.trim()){toast("Your phone didn't hand over the clipboard. Tap in the box, hold for a second, and choose Paste.");ta.focus();return}ta.value=v;ro.innerHTML=readout(v)};
+  el.querySelector("[data-sv]").onclick=()=>{const v=ta.value.slice(0,20000).trimEnd();S.sheets=S.sheets||{};if(v.trim())S.sheets[s.id]=v;else delete S.sheets[s.id];save();songView(s.id)};
+  const cx=el.querySelector("[data-cx]");if(cx)cx.onclick=()=>sheetCard(el,s);const rm=el.querySelector("[data-rm]");if(rm)rm.onclick=()=>{delete S.sheets[s.id];save();songView(s.id)}};
+ if(!txt){el.innerHTML=`<p class="small mute" style="margin:0 0 8px">The app doesn't come with lyrics. Paste them in once and they appear under the chords as you play, with the word you're on lit up.</p><button data-add class="pri">Add lyrics</button>`;el.querySelector("[data-add]").onclick=edit;return}
+ el.innerHTML=`<div class="card">${readout(txt)}<div class="row" style="margin-top:8px"><button data-ed>Edit lyrics</button></div></div>`;el.querySelector("[data-ed]").onclick=edit}
+
+/* ---------- the play-along ---------- */
+function playBlock(el,s,o,done){const tl=songTimeline(s);let lvl=o.lvl||1;if(!levelOpen(s,lvl))lvl=1;
+ const six=!!s.six,C=six?6:8,BW=six?216:224,PH=60;let loopI=o.loop!=null?o.loop:null;const st=lvS(lvKey(s.id,lvl),startBpm(s,lvl));
+ let pct=Math.max(SPEED_MIN,Math.min(SPEED_MAX,Math.round(st.bpm/s.bpm*100/5)*5));
+ let sound=S.paSound||"click",running=false,raf=0,lis=null,stopMeter=null,live=false,secRes={},played=[],passN=0,passStats=[];
+ const range=()=>loopI!=null?[tl.secs[loopI].start,tl.secs[loopI].end]:[0,tl.bars.length];
+  const bpm=()=>Math.round(s.bpm*pct/100);
+ function build(){const [a,b]=range(),bars=tl.bars.slice(a,b),pats=levelPats(s,lvl,bars.map(x=>x.chords));
+  /* chord events across the range, held chords merged: for "next chord in 3 beats" */
+  const ev=[];bars.forEach((x,bi)=>x.chords.forEach((c,j)=>{if(!ev.length||ev[ev.length-1].c!==c)ev.push({c,cell:bi*C+j*C/x.chords.length})}));
+  return{a,b,bars,pats,N:bars.length,ev}}
+ let B=build();
+ const q=k=>el.querySelector(k);
+ function ui(){lastNow=lastNext=lastLyr="";drawn=-99;el.innerHTML=`<p class="kick">${esc(s.t)}${s.capo?` · capo ${s.capo}`:""} · Level ${lvl}: ${esc(levelName(s,lvl))}</p>
+  <div class="parts" data-parts>${tl.secs.map((x,i)=>`<button data-p="${i}" style="flex:${x.end-x.start}" class="${loopI===i?"loop":""}" aria-label="Loop ${esc(x.n)}"><i data-pf="${i}"></i><span>${esc(tl.secs.length>5?x.n.replace(/^Verse\s*/,"V").replace(/^Chorus\s*/,"Ch").replace(/^Pre-chorus/,"Pre").replace(/^Instrumental/,"Inst"):x.n)}</span></button>`).join("")}</div>
+  <div class="row sp small" style="margin:4px 0 8px"><span data-where class="mute"></span>${loopI!=null?`<button class="chip" data-unloop>⟳ ${esc(tl.secs[loopI].n)} ✕</button>`:`<span class="mute">Tap a part to loop it</span>`}</div>
+  <div class="nn"><div class="cur"><div class="cname" data-now>${esc(B.bars[0].chords[0])}</div><div data-nd>${chordSVG(B.bars[0].chords[0],84)}</div></div><div class="nx"><div class="small mute" data-in>Next</div><div data-xd></div><div class="small" data-xn></div></div></div>
+  <div class="lane" data-lane><div class="track" data-tr></div><div class="ph"></div><div class="cnt" data-cnt></div></div>
+  <div class="lyr" data-lyr>${tl.lines.length?"":s.inst?"":`<p class="small mute">Add your lyrics on the song page and they'll show here, in time.</p>`}</div>
+  <div class="cue" data-cue></div><div data-mt></div>
+  <div class="ctl"><span class="row"><button data-sp="-5" aria-label="Slower">−</button><b data-pct>${pct}%</b><button data-sp="5" aria-label="Faster">+</button><span class="small mute" data-bpm>${bpm()} BPM</span></span>
+   <button data-snd>${{click:"🔔 Click",guitar:"🎸 Click + guitar",band:"🥁 Band"}[sound]}</button></div>
+  <p class="small mute" data-sndnote style="text-align:center"></p>`;
+  q("[data-parts]").querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{const i=+b.dataset.p;loopI=loopI===i?null:i;restart()});
+  const ul=q("[data-unloop]");if(ul)ul.onclick=()=>{loopI=null;restart()};
+  el.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>{pct=Math.max(SPEED_MIN,Math.min(SPEED_MAX,pct+ +b.dataset.sp));st.bpm=bpm();save();q("[data-pct]").textContent=pct+"%";q("[data-bpm]").textContent=bpm()+" BPM";if(running)restart()});
+  q("[data-snd]").onclick=()=>{sound={click:"guitar",guitar:"band",band:"click"}[sound];S.paSound=sound;save();q("[data-snd]").textContent={click:"🔔 Click",guitar:"🎸 Click + guitar",band:"🥁 Band"}[sound];note();if(running)restart()};
+  note();drawLane(-1.2);lyrics(B.a,0);nextUp(0);idleCTA()}
+ const note=()=>{const n=q("[data-sndnote]");if(n)n.textContent=sound==="click"?"":"Guitar and band come out of the speaker, which can confuse the mic. Headphones fix that."};
+ function idleCTA(){setCTA(loopI!=null?`▶ Loop ${tl.secs[loopI].n}`:"▶ Play",start,{sec:"Back to the song",secFn:()=>{halt();done()}})}
+ function restart(){const was=running;activeStop=null;halt();if(lis){lis.stop();lis=null}B=build();ui();if(was)start()}
+
+ /* the lane: bars slide right to left past the playhead (PH px from the left) */
+ let drawn=-99;
+ function drawLane(pos){const tr=q("[data-tr]");if(!tr)return;const first=Math.floor(pos)-1;
+  if(first!==drawn){drawn=first;let h="";for(let b=Math.max(-1,first);b<first+5;b++){if(loopI==null&&b>=B.N)break;h+=barHTML(b)}tr.innerHTML=h;
+   tr.querySelectorAll("[data-k]").forEach(x=>{const r=marks.get(x.dataset.k);if(r)x.classList.add(r)})}
+  tr.style.transform=`translateX(${PH-pos*BW}px)`}
+ const marks=new Map();
+ function barHTML(b){const x=b*BW;if(b<0)return`<div class="lbar ci" style="left:${x}px;width:${BW}px">${[...Array(six?2:4)].map((_,i)=>`<span style="left:${i*BW/(six?2:4)}px">${i+1}</span>`).join("")}</div>`;
+  const bi=((b%B.N)+B.N)%B.N,bar=B.bars[bi],pat=B.pats[bi],ti=B.a+bi,sec=tl.secs[tl.bars[ti].sec],secStart=ti===sec.start;
+  const ch=bar.chords.map((c,j)=>`<div class="cb" style="left:${j*BW/bar.chords.length}px;width:${BW/bar.chords.length-3}px;--h:${hueOf(c)}"><b>${esc(c)}</b></div>`).join("");
+  const ar=[...pat].map((c,j)=>`<i data-k="${b}:${j}" class="${c==="-"?"gh":""} ${j%(six?3:2)===0?"bt":""}" style="left:${j*BW/C}px;width:${BW/C}px">${c==="D"?"↓":c==="U"?"↑":"·"}</i>`).join("");
+  return`<div class="lbar" style="left:${x}px;width:${BW}px">${secStart?`<span class="sl">${esc(sec.n)}</span>`:""}${ch}<div class="ar">${ar}</div></div>`}
+ /* lyrics: the line he's singing, with each chord over its word, and the next line */
+ let lastLyr="";
+ function lyrics(ti,frac){const box=q("[data-lyr]");if(!box||!tl.lines.length)return;const bar=tl.bars[ti];let li=bar?bar.line:null;
+  if(li==null){const nx=tl.lines.findIndex(l=>l.start>ti);box.innerHTML=nx>=0&&tl.lines[nx].start-ti<=2?`<div class="l0 soon">${lineHTML(tl.lines[nx],-1)}</div>`:`<div class="l0 mute small">${bar&&tl.secs[bar.sec].inst?"♪ "+esc(tl.secs[bar.sec].n):""}</div>`;lastLyr="";return}
+  const L=tl.lines[li];let k=-1;L.chunks.forEach((c,i)=>{if(ti>c.bar||(ti===c.bar&&frac>=c.frac-0.01))k=i});const key=li+":"+k;if(key===lastLyr)return;lastLyr=key;
+  const nx=tl.lines[li+1];box.innerHTML=`<div class="l0">${lineHTML(L,k)}</div>${nx&&nx.sec===L.sec?`<div class="l1">${esc(nx.words)}</div>`:nx?`<div class="l1"><span class="mute small">${esc(tl.secs[nx.sec].n)}:</span> ${esc(nx.words)}</div>`:""}`}
+ function lineHTML(L,k){if(!L.chunks.length)return`<span class="seg on"><span>${esc(L.words)}</span></span>`;const w=L.words,cs=L.chunks;let h="";
+  if(cs[0].col>0)h+=`<span class="seg ${k>=0?"past":""}"><b>&nbsp;</b><span>${esc(w.slice(0,cs[0].col))}</span></span>`;
+  cs.forEach((c,i)=>{const t=w.slice(c.col,i+1<cs.length?cs[i+1].col:w.length);h+=`<span class="seg ${i===k?"on":i<k?"past":""}"><b>${esc(c.raw||c.chord)}</b><span>${esc(t)||"&nbsp;"}</span></span>`});return h}
+ /* now / next chord, with a beat countdown to the change */
+ let lastNow="",lastNext="";
+ function nextUp(pc){const ev=B.ev,per=six?3:2;if(!ev.length)return;let i=-1;for(let k=0;k<ev.length;k++)if(ev[k].cell<=pc+0.01)i=k;
+  const cur=ev[Math.max(0,i)].c;let nx=i<0?ev[0]:ev[i+1],at=nx?nx.cell:0;if(!nx&&loopI!=null&&ev.length>1){nx=ev[0];at=B.N*C}else if(!nx&&loopI!=null){nx=null}
+  const beats=nx?(at-pc)/per:99;
+  if(cur!==lastNow){lastNow=cur;q("[data-now]").textContent=cur;q("[data-nd]").innerHTML=chordSVG(cur,84)}
+  const nn=nx?nx.c:null;if(nn!==lastNext){lastNext=nn;q("[data-xd]").innerHTML=nn?chordSVG(nn,60):"";q("[data-xn]").textContent=nn||(loopI!=null?"":"End")}
+  const inn=q("[data-in]");if(inn)inn.textContent=nn&&beats>0&&beats<=4.01?`Next in ${Math.ceil(beats-0.01)}`:"Next";
+  q(".nn .nx").classList.toggle("soon",!!nn&&beats>0&&beats<=2.01)}
+
+ async function start(){stopAll();live=await micReady();if(live){L.soft=!!S.quiet;stopMeter=meter(q("[data-mt]"))}
+  running=true;secRes={};played=[];passN=0;passStats=[];marks.clear();drawn=-99;
+  const cue=q("[data-cue]");cue.textContent="";
+  if(live)lis=listen(x=>x.bar>=0,(x,d)=>{const tol=Math.min(0.07,x.dt*0.35),m=median([...lis.hits.values()]);mark(x,Math.abs(d-m)<=tol?"good":"meh")},x=>mark(x,"miss"));
+  setCTA("■ Stop",()=>{stopAll()},{cls:"stop"});
+  activeStop=()=>{halt();results()};
+  const per=six?3:2;let lastBar=-2;
+  player.start({pattern:B.pats[0],barPat:b=>B.pats[((b%B.N)+B.N)%B.N],bpm:bpm(),bars:B.bars.map(x=>x.chords),capo:s.capo,guitar:sound!=="click",click:sound!=="band",band:sound==="band"?0.9:0,countIn:true,liveClick:live,
+   onCell:e=>{if(e.bar<0){if(e.cell%per===0)q("[data-cnt]").textContent=e.cell/per+1;return}
+    if(e.bar!==lastBar){q("[data-cnt]").textContent="";if(lastBar>=0)barDone(lastBar);lastBar=e.bar;
+     if(loopI==null&&e.bar>=B.N){finish();return}
+     if(loopI!=null&&e.bar>0&&e.bar%B.N===0)loopPass(e.bar/B.N)}}});
+  const dur=()=>player.dt*C;
+  const tick=()=>{if(!running)return;const ctx=E.ac(),lat=(ctx.outputLatency||0)+(ctx.baseLatency||0);const pos=(E.now()-lat-player.t0)/dur()-1;
+   drawLane(pos);if(pos<0){nextUp(pos*C);lyrics(B.a,0)}else{const b=Math.floor(pos),bi=((b%B.N)+B.N)%B.N;if(loopI!=null||b<B.N){const ti=B.a+bi;lyrics(ti,(pos-b));nextUp((bi+pos-b)*C);where(ti)}}
+   raf=requestAnimationFrame(tick)};raf=requestAnimationFrame(tick)}
+ function where(ti){const w=q("[data-where]");const sec=tl.bars[ti].sec,x=tl.secs[sec];const t=`${x.n} · bar ${ti-x.start+1} of ${x.end-x.start}`;if(w.textContent!==t)w.textContent=t;
+  tl.secs.forEach((y,i)=>{const f=el.querySelector(`[data-pf="${i}"]`);if(!f)return;f.style.width=(loopI!=null&&i!==sec?0:i<sec?100:i>sec?0:100*(ti-y.start+1)/(y.end-y.start))+"%"})}
+ function mark(x,cls){const k=x.bar+":"+x.cell;marks.set(k,cls);const n=el.querySelector(`[data-k="${k}"]`);if(n){n.classList.remove("good","meh","miss");n.classList.add(cls)}}
+ /* after each bar: mark strums that never came, and close a part when its last bar is done */
+ function barDone(b){if(!live||!lis)return;setTimeout(()=>{if(!lis)return;player.slots.filter(x=>x.bar===b&&x.sym!=="-"&&!lis.hits.has(x.t)).forEach(x=>mark(x,"miss"))},180);
+  const bi=((b%B.N)+B.N)%B.N,ti=B.a+bi,si=tl.bars[ti].sec;if(ti===tl.secs[si].end-1||(loopI!=null&&bi===B.N-1))setTimeout(()=>partDone(si,b),220)}
+ function partDone(si,b){const x=tl.secs[si],len=Math.min(x.end-x.start,loopI!=null?B.N:99),sl=player.slots.filter(y=>y.bar>b-len&&y.bar<=b);if(!sl.filter(y=>y.sym!=="-").length)return;
+  const r=grade(sl,lis.hits,lis.extras,player.dt,lvl===1?70:75,[B.pats[0]]),ot=onTime(r);secRes[si]=secRes[si]||[];secRes[si].push(ot);
+  const f=el.querySelector(`[data-p="${si}"]`);if(f){f.classList.remove("r1","r2","r3","r0");f.classList.add("r"+stars(ot))}
+  const cue=q("[data-cue]");cue.innerHTML=`${esc(x.n)}: <b>${ot}%</b> on time ${starTxt(stars(ot))}`;
+  if(!r.heard&&b>=2&&lis.hits.size===0){cue.textContent="I can't hear you. Move the phone closer to the guitar."}}
+ /* on time = heard, and within the tolerance of his own pulse */
+ function onTime(r){if(!r.heard||!r.slots)return 0;const exp=r.slots.filter(y=>y.sym!=="-");if(!exp.length)return 0;let n=0;exp.forEach(y=>{if(r.hits.has(y.t)&&Math.abs(r.hits.get(y.t)-r.med)<=r.tol)n++});return Math.round(100*n/exp.length)}
+ /* each time a loop comes round: show how it went and adjust the speed like a teacher would */
+ function loopPass(k){if(!live)return;const sl=player.slots.filter(y=>y.bar>=(k-1)*B.N&&y.bar<k*B.N),r=grade(sl,lis.hits,lis.extras,player.dt,75,[B.pats[0]]),ot=onTime(r);passStats.push(ot);
+  const cue=q("[data-cue]");let msg=`Loop ${k}: <b>${ot}%</b> on time ${starTxt(stars(ot))}`;
+  if(S.paAuto!==false&&passStats.length>=2){const a=passStats.slice(-2);if(a.every(v=>v>=90)&&pct<SPEED_MAX){pct+=5;msg+=` · faster: ${pct}%`;passStats=[];st.bpm=bpm();save();cue.innerHTML=msg;setTimeout(()=>{if(running)restart()},60);return}
+   if(a.every(v=>v<60)&&pct>SPEED_MIN){pct-=5;msg+=` · slower: ${pct}%`;passStats=[];st.bpm=bpm();save();cue.innerHTML=msg;setTimeout(()=>{if(running)restart()},60);return}}
+  cue.innerHTML=msg}
+ function halt(){running=false;cancelAnimationFrame(raf);player.stop();if(stopMeter){stopMeter();stopMeter=null}}
+ function finish(){const slots=player.slots.filter(y=>y.bar>=0&&y.bar<B.N);setTimeout(()=>{activeStop=null;halt();results(slots)},400)}
+ function results(slots0){const slots=slots0||player.slots.filter(y=>y.bar>=0);const L0=lis;if(lis){lis.stop()}lis=null;running=false;
+  const barsPlayed=new Set(slots.map(y=>y.bar)).size;
+  if(barsPlayed<2){ui();return}
+  if(!live){el.innerHTML=`<div class="verdict"><div class="big">${loopI==null&&barsPlayed>=B.N?"Played to the end":"Stopped"}</div></div><p class="line" style="text-align:center">The mic is off, so there's no score this time. ${micCapable()?"":"Open the live site to have it listen."}</p>`;resultCTA(true,()=>{ui()},()=>done(),{nextLabel:"Done",againLabel:"↻ Play again"});return}
+  const r=grade(slots,L0.hits,L0.extras,player.dt,lvl===1?70:75,[B.pats[0]]),ot=onTime(r),n=stars(ot),p=pa(s.id),full=loopI==null&&barsPlayed>=B.N;
+  /* best per part, kept across runs; the song's mark is the average of its parts' bests */
+  Object.entries(secRes).forEach(([si,v])=>{const nm=tl.secs[si].sec,b=Math.max(...v);if(p.best[nm]==null||b>p.best[nm])p.best[nm]=b});p.runs++;
+  let unlock="";if(r.heard&&barsPlayed>=8){(st.h=st.h||[]).push({d:today(),bpm:bpm(),pass:r.pass,cons:r.cons,hit:r.hit,pa:1});if(st.h.length>20)st.h=st.h.slice(-20);
+   if(r.pass){st.pass=true;unlock=songCfg(s,lvl,0).onPass()||""}}
+  save();speak(r.heard?`${ot} percent on time.`:"I couldn't hear enough to score that.");
+  const parts=Object.entries(secRes).map(([si,v])=>[+si,Math.max(...v)]).sort((a,b)=>a[0]-b[0]),worst=parts.slice().sort((a,b)=>a[1]-b[1])[0];
+  el.innerHTML=`<div class="verdict ${n>=2?"pass":"fail"}"><div class="stars big3">${starTxt(n)}</div><div class="num">${ot}<small>% on time</small></div><div class="small mute">${r.hit}% of strums heard · ${r.cons}% steady · ${bpm()} BPM (${pct}%)${full?" · whole song":loopI!=null?" · loop: "+esc(tl.secs[loopI].n):""}</div></div>
+  ${unlock?`<p style="text-align:center;font-weight:600">${esc(unlock)}</p>`:""}
+  <div class="tip"><b>${r.pass?"Keep doing this":"Fix this first"}</b><p>${esc(r.cue)}</p></div>
+  ${parts.length>1?`<h3 style="margin-top:12px">Part by part</h3><div class="smap">${parts.map(([si,v])=>`<div class="pr2"><span><b>${esc(tl.secs[si].n)}</b></span><span><span class="stars">${starTxt(stars(v))}</span> ${v}%</span><button data-lp="${si}" aria-label="Loop ${esc(tl.secs[si].n)}">⟳</button></div>`).join("")}</div>`:""}
+  ${worst&&parts.length>1&&worst[1]<80?`<p style="text-align:center;margin-top:10px"><button data-lp="${worst[0]}" class="pri">⟳ Loop ${esc(tl.secs[worst[0]].n)}, your weakest part</button></p>`:""}
+  <details class="lim" style="margin-top:12px"><summary>Full timing report</summary>${window.GLF?GLF.report(r,{bpm:bpm(),prev:null,consMin:lvl===1?70:75}):""}</details>
+  <p class="small mute" style="text-align:center;margin-top:8px">Stars: ★ 60% on time, ★★ 80%, ★★★ 92%. On time means the strum was heard and landed within ${Math.round(r.tol*1000)} ms of your own pulse.</p>`;
+  el.querySelectorAll("[data-lp]").forEach(b=>b.onclick=()=>{activeStop=null;loopI=+b.dataset.lp;B=build();ui()});
+  resultCTA(n>=2,()=>{B=build();ui();start()},()=>done(),{nextLabel:"Done",againLabel:loopI!=null?"↻ Loop again":"↻ Play again"})}
+ ui()}
+
 let soloOn=false;
 function solo(fn){soloOn=true;mode(true);$("#segs").innerHTML="";$("#prev").style.visibility="hidden";scrollTo(0,0);fn(view)}
 function back(h){stopAll();soloOn=false;if(location.hash==="#"+h)route();else location.hash=h}

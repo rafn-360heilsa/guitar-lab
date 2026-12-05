@@ -120,6 +120,48 @@ function play(i){const lv=LEVELS[i];if(!lv||!open(i)){location.hash="";return}st
    let last=-9;const loop=()=>{if(!alive)return;const j=Math.floor((E.now()-t0)/dt+0.5);if(j!==last){last=j;if(j<0)say(String(j+5));else if(j===0)say("Nú!");stage.querySelectorAll(".stones i").forEach((el,q)=>el.classList.toggle("now",q===j));const p=view.querySelector(".plokki");if(p&&j>=0&&j<N){p.classList.remove("hop");void p.getBoundingClientRect();p.classList.add("hop")}}
     if(E.now()>t0+N*dt+0.3){const h=hits.filter(Boolean).length;finish(h>=N*0.8?3:h>=N*0.5?2:1,`${h} af ${N} í takt`,beatReport(h));return}raf=requestAnimationFrame(loop)};loop()})}
 
+ /* songs like in Yousician: the notes slide along their string to the line. "Bíður" (the default) stops at each note
+    until it's played; "Í takt" keeps going with the click and counts what landed in time. */
+ function laneGame(tune){const N=tune.length,set=[...new Set(tune.map(x=>x[0]))],strs=[...new Set(tune.map(x=>NOTE[x[0]][0]))].sort((a,b)=>a-b);
+  const at=[];let acc=0;tune.forEach(x=>{at.push(acc);acc+=x[1]});const total=acc;
+  let wait=S.laneWait!==false,beat=-4,last=0,running=false,k=0,miss=0,combo=0,best=0,wrongAt=new Array(N).fill(0),hitAt=new Array(N).fill(null),lastClick=-99,auto=false,live=false;
+  const bpm=()=>lv.bpm*(wait?0.85:1),PX=78,PH=56,H=strs.length*44+16;
+  const lane=()=>`<div class="klane" style="height:${H}px"><div class="ktr" id="ktr">${strs.map((si,r)=>`<div class="kstr" style="top:${22+r*44}px;--c:${STR[si].col}"></div>`).join("")}${tune.map((x,j)=>{const [si,f]=NOTE[x[0]];return`<span class="kn" data-n="${j}" style="left:${at[j]*PX}px;top:${22+strs.indexOf(si)*44}px;--c:${STR[si].col};width:${Math.max(40,x[1]*PX-6)}px"><b>${f}</b></span>`}).join("")}</div><div class="kph"></div><div class="kcnt" id="kcnt"></div></div>`;
+  const draw=()=>{const tr=$("#ktr");if(tr)tr.style.transform=`translateX(${PH-beat*PX}px)`};
+  const showNeck=()=>{const j=Math.min(k,N-1),[s,f]=NOTE[tune[j][0]];stage.innerHTML=neckSVG({lit:[s],dot:[s,f]})};
+  const pill=()=>{$("#cnt").textContent=combo>=3?`🔥 ${combo}`:`${k}/${N}`};
+  const markN=(j,cls)=>{const n=view.querySelector(`[data-n="${j}"]`);if(n){n.classList.remove("hit","late","so");n.classList.add(cls)}};
+  function hit(j,cls){hitAt[j]=beat;markN(j,cls||"hit");wiggle(stage,NOTE[tune[j][0]][0]);if(!wrongAt[j]){combo++;best=Math.max(best,combo)}else combo=0;k=j+1;prog(k,N);pill();
+   const p=view.querySelector(".plokki");p&&(p.classList.remove("hop"),void p.getBoundingClientRect(),p.classList.add("hop"));if(combo&&combo%5===0)say(`${combo} í röð! 🔥`);if(k<N)showNeck()}
+  function wrongNote(){miss++;if(k<N)wrongAt[k]++;combo=0;pill();stage.classList.remove("shake");void stage.offsetWidth;stage.classList.add("shake")}
+  function loop(){if(!alive||!running)return;const now=E.now(),dt=Math.min(0.1,now-last);last=now;let nb=beat+dt*bpm()/60;
+   if(wait&&k<N&&nb>=at[k]&&!auto){nb=at[k];$("#kcnt").textContent=""}/* stop at the note until it's played */
+   if(!wait||auto){/* timed: a note not played by half a beat after its time is missed */while(k<N&&nb>at[k]+0.5){if(auto){pluckS(freqOf(tune[k][0]),0,tune[k][1]*60/bpm()*0.9);deaf(tune[k][1]*60/bpm());hit(k)}else{wrongAt[k]++;markN(k,"so");combo=0;k++;prog(k,N);pill();if(k<N)showNeck()}}}
+   if(auto&&k<N&&nb>=at[k]){pluckS(freqOf(tune[k][0]),0,tune[k][1]*60/bpm()*0.9);deaf(tune[k][1]*60/bpm()+0.1);hit(k)}
+   const fb=Math.floor(nb);if(fb!==lastClick&&(nb>beat||beat<0)){lastClick=fb;if(!auto&&(fb<0||!wait||k>=N||nb<at[k])){click(0,((fb%4)+4)%4===0);deaf(0.06)}if(fb<0)$("#kcnt").textContent=String(fb+5);else if(fb===0)$("#kcnt").textContent=""}
+   beat=nb;draw();
+   if(k>=N&&beat>total+0.5){running=false;un&&un();un=null;if(auto){intro();return}end();return}
+   raf=requestAnimationFrame(loop)}
+  function end(){const first=wrongAt.filter(x=>!x).length;const stars=wait?starsFor(miss,2,6):first>=N*0.9?3:first>=N*0.7?2:1;
+   const rp=live?`<div class="rep"><h2>Svona gekk</h2><div class="dots">${tune.map((x,j)=>{const [s,f]=NOTE[x[0]];return`<span class="${wrongAt[j]?"so":"ok"}" style="--c:${STR[s].col}">${f}</span>`}).join("")}</div>
+    <p class="big1">✅ ${first} af ${N} ${wait?"í fyrstu tilraun":"í takt"}</p>${best>=3?`<p>🔥 Lengst í röð: <b>${best}</b></p>`:""}${first<N?`<p>🟡 ${wait?"Erfiðast":"Oftast misst"}: <b>${esc((()=>{const w=wrongAt.reduce((m,x,j)=>x>wrongAt[m]?j:m,0),[s,f]=NOTE[tune[w][0]];return f?`strengur ${STR[s].n}, band ${f}`:`opinn strengur ${STR[s].n}`})())}</b></p>`:""}
+    <p class="rule">${wait?"★★★ = 2 villur eða færri · ★★ = 6 eða færri":"★★★ = 9 af 10 í takt · ★★ = 7 af 10"}</p></div>`:`<div class="rep"><p>Enginn hljóðnemi, svo ekkert var mælt.</p></div>`;
+   finish(stars,wait?"":"Í takt! 🐇",rp)}
+  async function begin(){live=await startMic();if(!alive)return;auto=false;reset();running=true;last=E.now();altBtn("");modeBtn(false);
+   if(live){btn("");un&&un();un=hear(set.map(freqOf),(j,r)=>{if(!running||k>=N)return;const note=set[j];
+     if(wait){if(beat<at[k]-2)return;if(note===tune[k][0])hit(k);else wrongNote();return}
+     /* timed: the nearest note still to play, within a generous window for small hands */
+     const b=beat-(E.now()-r.t0)*bpm()/60;let best=-1,bd=9;for(let q=k;q<Math.min(N,k+3);q++){const d=Math.abs(b-at[q]);if(d<bd){bd=d;best=q}}
+     if(best>=0&&bd<=0.45&&tune[best][0]===note){for(let q=k;q<best;q++){wrongAt[q]++;markN(q,"so")}hit(best,bd<=0.25?"hit":"late")}else if(bd<=0.45)wrongNote()})}
+   else btn("✓ Spilaði",()=>{if(k<N){if(wait||beat>=at[k]-1)hit(k)}});
+   raf=requestAnimationFrame(loop)}
+  function reset(){beat=-4;k=0;miss=0;combo=0;best=0;lastClick=-99;wrongAt.fill(0);hitAt.fill(null);stage.innerHTML="";$("#ribbon").innerHTML=lane();showNeck();draw();prog(0,N);pill()}
+  const modeBtn=on=>{let m=$("#kmode");if(!on){m&&m.remove();return}if(!m){m=document.createElement("button");m.id="kmode";m.className="ghost";alt.after(m)}m.textContent=wait?"🐢 Bíður eftir þér (ýttu: Í takt)":"🐇 Í takt (ýttu: Bíður)";m.onclick=()=>{wait=!wait;S.laneWait=wait;save();modeBtn(true)}};
+  const demo=()=>{E.ac();auto=true;reset();running=true;last=E.now();say("Hlustaðu 👂");btn("");altBtn("");modeBtn(false);raf=requestAnimationFrame(loop)};
+  function intro(){running=false;auto=false;reset();say(lv.t);btn("Byrja",begin);altBtn("👂 Hlusta fyrst",demo);modeBtn(true)}
+  const prevStop=stopLevel;stopLevel=()=>{running=false;const m=$("#kmode");m&&m.remove();prevStop&&prevStop()};
+  intro()}
+
  /* notes one at a time: the game waits for the right note */
  function noteGame(tune,isSong){const N=tune.length,set=[...new Set(tune.map(x=>x[0]))];let k=0,miss=0,listening=false,wrongAt=new Array(N).fill(0);
   const ribbon=()=>{$("#ribbon").innerHTML=`<div class="rib">${tune.slice(k,k+7).map((x,j)=>{const [s,f]=NOTE[x[0]];return `<span class="nb ${j===0?"cur":""}" style="--c:${STR[s].col}">${f}<small>${IS[x[0]]}</small></span>`}).join("")}</div>`};
@@ -132,7 +174,7 @@ function play(i){const lv=LEVELS[i];if(!lv||!open(i)){location.hash="";return}st
   const intro=()=>{k=0;stage.innerHTML=neckSVG();$("#ribbon").innerHTML="";ribbon();say(isSong?lv.t:lv.say);prog(0,N);btn("Byrja",begin);altBtn(isSong?"👂 Hlusta fyrst":"",isSong?demo:null)};
   intro()}
 
- if(lv.kind==="any")anyGame();else if(lv.kind==="strings")stringGame();else if(lv.kind==="beat")beatGame();else if(lv.kind==="notes")noteGame(T(lv.seq),false);else noteGame(TUNES[lv.tune],true)}
+ if(lv.kind==="any")anyGame();else if(lv.kind==="strings")stringGame();else if(lv.kind==="beat")beatGame();else if(lv.kind==="notes")noteGame(T(lv.seq),false);else laneGame(TUNES[lv.tune])}
 
 /* ---------- tuner (for the parent) ---------- */
 function tunerWidget(el,o){o=o||{};const NAMES=["E","A","D","G","H","E"],NUM=[6,5,4,3,2,1],FULL=["djúpa E","A","D","G","H","háa E"],OPEN=E.OPEN;
