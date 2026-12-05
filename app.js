@@ -745,11 +745,13 @@ function moreView(){nav("more");mode(false);setCTA(null);const all=Object.keys(C
  view.innerHTML=`<h1>More</h1>
  <div class="card" style="margin-top:12px"><h2>Microphone</h2><p class="small mute" style="margin:4px 0 10px">Check what the app hears, or redo the setup if you move to another room or phone.</p><div id="mcw"></div>
  <details style="margin-top:10px"><summary class="small" style="cursor:pointer;min-height:44px;display:flex;align-items:center">Timing fine-tune</summary><p class="small mute">Audio delay: <b data-lat></b>${S.calib&&S.calib.auto?` (fine-tuned ${S.calib.auto} time${S.calib.auto>1?"s":""} from your playing)`:""}. Grades use steadiness, so this can't fail you.</p><div class="row"><button data-m="-10">−10 ms</button><button data-m="10">+10 ms</button></div></details></div>
+ <div class="card" style="margin-top:12px"><h2>Screen</h2><p class="small mute" style="margin:4px 0 0" data-awake></p></div>
  <div class="card" style="margin-top:12px"><h2>Practice settings</h2><div style="display:grid;gap:8px;margin-top:8px"><button data-t="quiet" class="${S.quiet?"on":""}">Quiet mode (soft thumb strums): ${S.quiet?"on":"off"}</button><button data-t="speak" class="${S.speak!==false?"on":""}">Coach speaks: ${S.speak!==false?"on":"off"}</button><button data-t="guide" class="${S.guide?"on":""}">Guide guitar while I play (headphones): ${S.guide?"on":"off"}</button></div></div>
  ${sb?`<div class="card" style="margin-top:12px"><h2>Your account</h2><div data-acct></div></div>`:""}
  <div class="card" style="margin-top:12px"><h2>Chord book</h2><p class="small mute">Tap a chord to check it string by string.</p><div class="chords" style="margin-top:8px">${all.map(n=>`<button data-c="${esc(n)}">${chordSVG(n,84)}<span>${esc(n)}</span></button>`).join("")}</div></div>
  <p class="small mute" style="margin-top:14px"><button class="link" id="redo">Redo the day-one level test</button></p>`;
  const stopM=micCheckWidget($("#mcw"));activeStop=stopM;const latShow=()=>{$("[data-lat]").textContent=S.lat!=null?Math.round(S.lat*1000)+" ms":"not measured yet"};latShow();
+ const aw=()=>{const e=$("[data-awake]");if(!e||!e.isConnected)return clearInterval(awT);e.textContent=window.GLAwake?GLAwake.status():"Screen keep-on did not load."};const awT=setInterval(aw,2000);aw();
  view.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{S.lat=Math.max(0,(S.lat||0.03)+ +b.dataset.m/1000);if(L)L.lat=S.lat;save();latShow()});
  view.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{const k=b.dataset.t;S[k]=k==="speak"?S.speak===false:!S[k];save();moreView();if(k==="speak"&&S.speak)speak("I'll talk you through it.")});
  view.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>solo(el=>doctorBlock(el,{chord:b.dataset.c},()=>back("more"))));
