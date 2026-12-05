@@ -37,8 +37,13 @@ function streak(){const d=S.days||{};let n=0;const t=new Date();for(;;){const k=
 
 /* ---------- pinned button ---------- */
 function setCTA(label,fn,o){o=o||{};if(!label){ctaBox.classList.remove("show");ctaIn.innerHTML="";return}
- ctaIn.innerHTML=`<button class="pri ${o.cls||""}" data-main>${esc(label)}</button>${o.sec?`<div class="sec"><button class="link" data-sec>${esc(o.sec)}</button></div>`:""}`;ctaBox.classList.add("show");
- ctaIn.querySelector("[data-main]").onclick=fn;if(o.sec)ctaIn.querySelector("[data-sec]").onclick=o.secFn}
+ ctaIn.innerHTML=`<button class="pri ${o.cls||""}" data-main>${esc(label)}</button>${o.sec?`<div class="sec"><button class="link" data-sec>${esc(o.sec)}</button></div>`:""}${o.alt&&o.alt.length?`<div class="alt">${o.alt.map((a,i)=>`<button data-alt="${i}">${esc(a[0])}</button>`).join("")}</div>`:""}`;ctaBox.classList.add("show");
+ ctaIn.querySelector("[data-main]").onclick=fn;if(o.sec)ctaIn.querySelector("[data-sec]").onclick=o.secFn;if(o.alt)ctaIn.querySelectorAll("[data-alt]").forEach(b=>b.onclick=o.alt[+b.dataset.alt][1])}
+/* Result screens: he always chooses. Passed: Next is the big button, Again and Back sit under it.
+   Not passed: Try again is the big button, Next and Back sit under it. Nothing moves on by itself. */
+function resultCTA(pass,again,next,o){o=o||{};const bk=backFn(),alt=[];
+ if(pass){alt.push([o.againLabel||"↻ Again",again]);if(bk)alt.push(["‹ Back",bk]);setCTA(o.nextLabel||"Next →",next,{cls:"go",alt})}
+ else{alt.push([o.nextLabel||"Next →",next]);if(bk)alt.push(["‹ Back",bk]);setCTA(o.againLabel||"Try again",again,{alt})}}
 
 /* ---------- visuals ---------- */
 const STR=["E","A","D","G","B","E"],STRN=["6th (thickest)","5th","4th","3rd","2nd","1st (thinnest)"];
@@ -143,7 +148,7 @@ function grade(slots,hits,extras,dt,consMin,pats){const exp=slots.filter(s=>s.sy
  else if(drift<-0.03){cue="You're speeding up. Breathe out, loosen the wrist, and sit back on the click.";say="You're rushing. Sit back on the click."}
  else if(drift>0.03){cue="You're falling behind the click. Count out loud and keep the hand moving.";say="You're falling behind. Count out loud."}
  else{cue="Your timing wobbles a little. Count out loud with the click: 1 and 2 and 3 and 4 and.";say="Timing is a bit uneven. Count out loud."}
- return{heard,pass,hit,cons,extraRate,extras:ex.size,med,strip,cue,say,wx:wx.map(a=>a[1]),wm:wm.map(a=>a[1])}}
+ return{heard,pass,hit,cons,extraRate,extras:ex.size,med,strip,cue,say,wx:wx.map(a=>a[1]),wm:wm.map(a=>a[1]),slots,hits,xs:[...ex],dt,tol}}
 /* Maps what the mic hears onto the nearest expected slot. Quiet attacks (below the strum gate) only count
    when they land on an expected strum in time with the strums already heard, so soft up-strums aren't lost. */
 function listen(slotOk,onHit,onExtra){const hits=new Map(),extras=[];
@@ -189,26 +194,27 @@ function loopBlock(el,cfg,done){const st=lvS(cfg.key,cfg.bpm);let bpm=cfg.fixed?
      cue.textContent=!ex.length?"":hit===0&&lis.hits.size===0?"":xt>=2?(ex.length<=4?"One strum, then let it ring":"Miss the strings on the gaps"):hit<ex.length*0.7?(ex.length<=4?"Strum on beat 1, ready or not":"Keep the hand moving"):"Steady ✓"}
     if(live&&e.bar===3&&lis.hits.size+lis.extras.length===0){ended=true;player.stop();activeStop=null;clean();cantHear();return}}
    if(e.bar>=N&&!ended){ended=true;const slots=player.slots.filter(s=>s.bar>=0&&s.bar<N);setTimeout(()=>{player.stop();activeStop=null;clean();if(live)verdict(grade(slots,lis.hits,lis.extras,60/bpm/per,cfg.cons||75,pats));else selfRate(el,"The mic isn't available here, so rate it yourself.",v=>verdict({heard:true,pass:v===2,self:true,cue:v===2?"Good. On we go.":v===1?"Close. Two clean runs in a row is the standard.":"Slow it down and go again. Slow and clean builds the skill fastest.",say:"",strip:""}))},420)}}})}
- function cantHear(){el.innerHTML=`<div class="verdict fail"><div class="big">I can't hear you</div></div><p class="line" style="text-align:center">I stopped after two bars because no strums came through. Move the phone closer, about half a metre from the sound hole, and check the mic under More.</p>`;setCTA("Try again",ready,{sec:"Move on",secFn:()=>done({pass:false})})}
+ function cantHear(){el.innerHTML=`<div class="verdict fail"><div class="big">I can't hear you</div></div><p class="line" style="text-align:center">I stopped after two bars because no strums came through. Move the phone closer, about half a metre from the sound hole, and check the mic under More.</p>`;resultCTA(false,ready,()=>done({pass:false}),{nextLabel:"Move on →"})}
  function verdict(r){tries++;let note="";const one=cfg.oneTry;
   if(r.heard&&!cfg.fixed){if(r.pass){st.pass=true;st.streak=(st.streak||0)+1;st.fails=0;if(st.streak>=2&&bpm<cap){st.bpm=Math.min(cap,bpm+5);st.streak=0;note=`Two clean runs in a row. Next time: ${st.bpm} BPM.`}}
    else{st.streak=0;st.fails=(st.fails||0)+1;if(st.fails>=2&&bpm>45){bpm-=5;st.bpm=bpm;st.fails=0;note=`I've slowed it to ${bpm} BPM. Slow and clean wins.`}}}
-  if(r.heard){(st.h=st.h||[]).push({d:today(),bpm,pass:r.pass,cons:r.cons,hit:r.hit});if(st.h.length>20)st.h=st.h.slice(-20)}save();if(r.say)speak(r.say);if(r.pass&&cfg.onPass)note=(cfg.onPass()||"")+(note?" "+note:"");
-  el.innerHTML=`<div class="verdict ${r.pass?"pass":"fail"}"><div class="big">${one?"Got it":r.pass?"✓ Passed":r.heard?"Not yet":"Didn't hear you"}</div>${r.heard&&!r.self?`<div class="num">${r.cons}<small>% steady</small></div><div class="small mute">${r.hit}% of strums landed${r.extras?` · ${r.extras} on the gaps`:""}</div>`:""}</div>
-  <p class="line" style="text-align:center">${esc(r.cue)}</p>${r.strip?`<div class="strip" aria-label="Every strum of that take">${r.strip}</div><p class="small mute" style="text-align:center">green on time · amber off · red missed · outlined hit a gap</p>`:""}
-  ${note?`<p style="text-align:center;font-weight:600;margin-top:10px">${esc(note)}</p>`:""}${r.heard&&!r.self?`<p style="text-align:center"><button class="link" data-cn>Coach's notes</button></p><div class="out" data-co></div>`:""}`;
+  const prev=r.heard&&!r.self?(st.h||[]).slice(-1)[0]:null;
+  if(r.heard&&!r.self){(st.h=st.h||[]).push({d:today(),bpm,pass:r.pass,cons:r.cons,hit:r.hit});if(st.h.length>20)st.h=st.h.slice(-20)}save();if(r.say)speak(r.say);if(r.pass&&cfg.onPass)note=(cfg.onPass()||"")+(note?" "+note:"");
+  el.innerHTML=`<div class="verdict ${r.pass?"pass":"fail"}"><div class="big">${one?"Got it":r.pass?"✓ Passed":r.heard?"Not yet":"Didn't hear you"}</div>${r.heard&&!r.self?`<div class="num">${r.cons}<small>% steady</small></div><div class="small mute">${r.hit}% of strums heard${r.extras?` · ${r.extras} on the air swings`:""} · ${bpm} BPM</div>`:""}</div>
+  <div class="tip"><b>${r.pass?"Keep doing this":"Fix this first"}</b><p>${esc(r.cue)}</p></div>
+  ${note?`<p style="text-align:center;font-weight:600;margin-top:10px">${esc(note)}</p>`:""}${window.GLF?GLF.report(r,{bpm,prev,consMin:cfg.cons||75}):""}${r.heard&&!r.self?`<p style="text-align:center"><button class="link" data-cn>Coach's notes</button></p><div class="out" data-co></div>`:""}`;
   const cn=el.querySelector("[data-cn]");if(cn)cn.onclick=()=>{cn.disabled=true;tutorAsk(`You are Rafn's guitar teacher, reviewing one practice take the app just measured.\n${PROFILE}\nExercise: ${cfg.kick||""} — ${cfg.title}. Pattern(s) per bar: ${[...new Set(pats)].join(" , ")} (D down, U up, - air swing; 8 cells = 1 & 2 & 3 & 4 &). ${bars?"Chart: "+bars.map(b=>b.join("/")).join(" | ")+".":""} Tempo ${bpm} BPM.\nMeasured: ${r.pass?"PASSED":"not passed"}; steadiness ${r.cons}% (share of strums within about 45 ms of his own average timing, so device delay doesn't matter); ${r.hit}% of expected strums landed; ${r.extras} hits on air-swing slots (worst cells ${JSON.stringify(r.wx)}); weakest expected cells ${JSON.stringify(r.wm)}.\nEarlier takes of this exercise: ${JSON.stringify((st.h||[]).slice(-8))}\nThe mic cannot tell down-strums from up-strums or see his hands, so don't claim to.\nReply in under 110 words, plain text with **bold** labels: **What I heard**, **Fix this first** (one physical cue), **Do next**.`,null,el.querySelector("[data-co]"))};
-  if(one||r.pass)setCTA("Next →",()=>done({pass:!!r.pass,r}),{cls:r.pass?"go":""});else if(tries<3)setCTA("Try again",ready,{sec:"Move on",secFn:()=>done({pass:false,r})});else setCTA("Move on →",()=>done({pass:false,r}))}
+  resultCTA(one||r.pass,()=>{stopAll();ready()},()=>done({pass:!!r.pass,r}),{nextLabel:!r.pass&&!one&&tries>=3?"Move on →":"Next →"})}
  ready()}
 
 /* ---------- block: copy me (the strumming ladder) ---------- */
-function rungBlock(el,cfg,done){const R=rung(cfg.rung),pat=PAT[R.pat].c,per=2;let bpm=R.bpm,tries=0,sv=null,running=false;
+function rungBlock(el,cfg,done){const R=rung(cfg.rung),pat=PAT[R.pat].c,per=2;let bpm=R.bpm,tries=0,sv=null,running=false,log=[];
  function ready(){el.innerHTML=`<p class="kick">New skill · step ${RUNGS.indexOf(R)+1} of ${RUNGS.length} on the strumming ladder</p><h1>${esc(R.t)}</h1><p class="line">${esc(R.line)} Mute the strings with your fretting hand.</p>
   <div data-sv></div><div class="who"><span data-w="c">Coach plays</span><span data-w="y">You copy</span></div><div class="dots3" data-d>${[0,1,2].map(()=>"<i></i>").join("")}</div><div class="cue" data-cue>Three clean copies in a row locks it in</div><div data-mt></div>
   <div class="row sp small mute"><button class="link" data-demo>▶ Watch it first</button><span><b data-bpm style="color:var(--ink)">${bpm}</b> BPM</span></div>`;sv=strumView(el.querySelector("[data-sv]"),pat);
   el.querySelector("[data-demo]").onclick=()=>{if(running)return;if(player.on){stopAll();return}stopAll();activeStop=()=>sv.reset();player.start({pattern:pat,bpm,muted:true,guitar:true,click:true,countIn:true,onCell:e=>{sv.onCell(e);if(e.bar>=2)stopAll()}})};
   setCTA("Start",()=>go(0,0),{sec:"Skip for today",secFn:()=>{stopAll();done({skip:true})}})}
- async function go(round0,row0){stopAll();const live=await micReady();let stopMeter=null,lis=null,round=round0,row=row0,bad=0,ended=false,faults={x:0,m:0,t:0,cell:-1};running=true;const q=s=>el.querySelector(s);
+ async function go(round0,row0){stopAll();if(!round0)log=[];const live=await micReady();let stopMeter=null,lis=null,round=round0,row=row0,bad=0,ended=false,faults={x:0,m:0,t:0,cell:-1};running=true;const q=s=>el.querySelector(s);
   if(live){L.soft=true;stopMeter=meter(q("[data-mt]"));lis=listen(s=>s.bar>=0&&s.bar%2===1,s=>sv.flash(s.cell,"good"),s=>sv.flash(s.cell,"miss"))}
   const clean=()=>{running=false;lis&&lis.stop();stopMeter&&stopMeter()};activeStop=()=>{if(!ended){clean();ready()}};setCTA("Stop",()=>stopAll(),{cls:"stop"});
   const dots=()=>{q("[data-d]").innerHTML=[0,1,2].map(i=>`<i class="${i<row?"on":""}">${i<row?"✓":""}</i>`).join("")};dots();q("[data-bpm]").textContent=bpm;
@@ -220,15 +226,22 @@ function rungBlock(el,cfg,done){const R=rung(cfg.rung),pat=PAT[R.pat].c,per=2;le
   player.start({pattern:pat,bpm,muted:true,guitar:true,guitarBar:b=>b%2===0,click:true,countIn:true,liveClick:live,onCell:e=>{sv.onCell(e);const cue=q("[data-cue]");
    if(e.bar<0){if(e.cell%per===0)cue.innerHTML=`<span style="font-size:44px;color:var(--hot)">${e.cell/per+1}</span>`;return}
    if(e.cell===0){const you=e.bar%2===1;q('[data-w="c"]').classList.toggle("on",!you);q('[data-w="y"]').classList.toggle("on",you);if(you)sv.paint(null);if(e.bar===0)cue.textContent="Listen…";else if(you&&!live)cue.textContent="Your turn";
-    if(!you&&e.bar>=2&&!ended){round++;if(live){const b=e.bar-1;setTimeout(()=>{if(ended||!running)return;const j=judge(b);cue.textContent=j.msg;if(j.ok){row++;bad=0}else{row=0;bad++}dots();
+    if(!you&&e.bar>=2&&!ended){round++;if(live){const b=e.bar-1;setTimeout(()=>{if(ended||!running)return;const j=judge(b);log.push({ok:j.ok,msg:j.msg,bpm});cue.textContent=j.msg;if(j.ok){row++;bad=0}else{row=0;bad++}dots();
        if(row>=3){ended=true;player.stop();activeStop=null;clean();finish(true)}else if(round>=12){ended=true;player.stop();activeStop=null;clean();finish(false,faults)}
        else if(bad>=2&&bpm>45){ended=true;player.stop();activeStop=null;clean();bpm=Math.max(45,bpm-10);cue.textContent=`Let's slow it down: ${bpm} BPM`;speak("Let's slow it down.");setTimeout(()=>go(round,0),1500)}},200)}
      else if(round>=4){ended=true;player.stop();activeStop=null;clean();selfRate(el,"Could you copy it cleanly three times in a row?",v=>finish(v===2,{self:true}))}}}}})}
  function finish(pass,f){tries++;if(pass){S.rung[R.id]={d:today(),bpm};lvS("rung:"+R.id,R.bpm);save();speak("Locked in.")}
   const why=!pass&&f&&!f.self?(f.x>=f.m&&f.x>=f.t&&f.x?`The sticking point: you touch the strings on ${cellLab(pat,f.cell)}, which should be an air swing. Watch the pick: on that beat it moves beside the strings.`:f.m>=f.t&&f.m?`The sticking point: the strum on ${cellLab(pat,f.cell)} keeps going missing. Say the pattern out loud while you play: “${PAT[R.pat].say}”.`:"You have the right strums, but the spacing is uneven. Say the pattern out loud and let the click lead."):"";
-  el.innerHTML=`<div class="verdict ${pass?"pass":"fail"}"><div class="big">${pass?"✓ Locked in":"Not yet"}</div></div><p class="line" style="text-align:center">${pass?esc(R.why)+" From tomorrow this is your warm-up.":esc(why||"No problem. This one takes a few days.")}</p>${pass?"":`<p class="small mute" style="text-align:center">It comes back tomorrow. Sleep is when this kind of skill sets.</p>`}`;
-  if(pass)setCTA("Next →",()=>done({pass:true}),{cls:"go"});else if(tries<2)setCTA("Try again",ready,{sec:"Move on",secFn:()=>done({pass:false})});else setCTA("Move on →",()=>done({pass:false}))}
+  el.innerHTML=`<div class="verdict ${pass?"pass":"fail"}"><div class="big">${pass?"✓ Locked in":"Not yet"}</div></div><p class="line" style="text-align:center">${pass?esc(R.why)+" From tomorrow this is your warm-up.":esc(why||"No problem. This one takes a few days.")}</p>${pass?"":`<p class="small mute" style="text-align:center">If you move on, it comes back tomorrow. Sleep is when this kind of skill sets.</p>`}${roundsHTML(log,f&&f.self)}`;
+  resultCTA(pass,()=>{stopAll();ready()},()=>done({pass}),{againLabel:pass?"↻ Practise again":"Try again"})}
  ready()}
+
+/* every copy round he played, with what the mic heard in it */
+function roundsHTML(log,self){if(self)return`<p class="small mute" style="text-align:center">No mic here, so this is your own rating. Nothing was measured.</p>`;if(!log||!log.length)return window.GLF?GLF.LIMITS:"";
+ const ok=log.filter(x=>x.ok).length,cnt={};log.filter(x=>!x.ok).forEach(x=>cnt[x.msg]=(cnt[x.msg]||0)+1);const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);
+ return`<div class="rep"><h3 style="margin-top:12px">What I measured</h3><ul class="said"><li>You played ${log.length} copy round${log.length>1?"s":""}: ${ok} clean, ${log.length-ok} not.${log[0].bpm!==log[log.length-1].bpm?` I slowed the tempo from ${log[0].bpm} to ${log[log.length-1].bpm} BPM along the way.`:""}</li>${top.slice(0,3).map(([m,n])=>`<li>${esc(m)}: ${n} time${n>1?"s":""}.</li>`).join("")}</ul>
+ <div class="rounds">${log.map((x,i)=>`<span class="${x.ok?"ok":"bad"}" title="${esc(x.msg)}">${i+1}<b>${x.ok?"✓":"✗"}</b></span>`).join("")}</div>
+ <p class="small mute legend">A clean round: every strum heard, no air swing touched, timing even. Three clean in a row locks the step.</p>${window.GLF?GLF.LIMITS:""}</div>`}
 
 /* ---------- block: chord doctor ---------- */
 function doctorBlock(el,cfg,done){const name=cfg.chord,F=CH[name],idx=F.map((s,i)=>s[0]>=0?i:-1).filter(i=>i>=0);let st=new Array(6).fill(null),tries=0,timer=null,alive=true;
@@ -255,7 +268,9 @@ function doctorBlock(el,cfg,done){const name=cfg.chord,F=CH[name],idx=F.map((s,i
     if(open)next(false,"open");else if(rose&&sust){ref=Math.max(ref,a.e[0]);next(true)}else if(att<1){att++;ask(true)}else next(false,"dead")}},40)}
  function result(bad){tries++;stop();const ok=!bad.length;if(ok){S.chords[name]={d:today()};save();speak("Clean chord.")}
   draw(ok?"":"");el.querySelector("[data-cue]").outerHTML=`<div class="verdict ${ok?"pass":"fail"}" style="padding:0"><div class="big">${ok?"✓ Every string rings":bad.length===1?"One string to fix":bad.length+" strings to fix"}</div></div>${ok?"":`<p class="line" style="text-align:center;margin-top:8px">${esc(fix(bad[0][0],bad[0][1]))}</p>`}`;
-  if(ok)setCTA("Next →",()=>done({pass:true}),{cls:"go"});else if(tries<3)setCTA("Check again",()=>{alive=true;ready()},{sec:"Move on",secFn:()=>done({pass:false})});else setCTA("Move on →",()=>done({pass:false}))}
+  if(bad.length>1){const fl=el.querySelector(".verdict + p.line")||el.querySelector(".verdict");fl.insertAdjacentHTML("afterend",`<p class="small mute" style="text-align:center">Also: ${bad.slice(1).map(b=>esc(STRN[b[0]].split(" ")[0])+" string "+(b[1]==="open"?"sounding open":"not ringing")).join(", ")}.</p>`)}
+  el.insertAdjacentHTML("beforeend",`<p class="small mute" style="text-align:center;margin-top:8px">I listen to one string at a time for its note. I can't see your fingers, so the finger I name is my best guess from which note was missing.</p>`);
+  resultCTA(ok,()=>{alive=true;ready()},()=>done({pass:ok}),{againLabel:ok?"↻ Check again":"Check again"})}
  ready()}
 
 /* ---------- block: one-minute changes ---------- */
@@ -271,7 +286,8 @@ function changesBlock(el,cfg,done){const pair=cfg.pair;let iv=null,un=null,count
   const show=()=>el.querySelector("[data-n]").textContent=n;el.querySelector("[data-m]").onclick=()=>{n=Math.max(1,n-1);show()};el.querySelector("[data-p]").onclick=()=>{n=Math.min(120,n+1);show()};
   setCTA("Save",()=>{const prev=best(pair);S.logs.push({p:pair[0]+"|"+pair[1],n,d:today()});if(S.logs.length>1500)S.logs=S.logs.slice(-1500);save();const up=n-prev;
    el.innerHTML=`<div class="verdict ${n>=GOAL||up>0?"pass":""}"><div class="num">${n}</div><div class="big" style="font-size:30px">${n>=GOAL?"✓ That change is song-ready":prev&&up>0?`Up ${up} from your best`:prev?`Your best is still ${prev}`:"That's your starting number"}</div></div><p class="line" style="text-align:center">${n>=GOAL?"Fast enough to use in a song without thinking.":`${GOAL-n} to go. One minute a day moves this faster than anything else.`}</p>`;
-   speak(n>=GOAL?"Song ready.":up>0&&prev?"New best.":"Saved.");setCTA("Next →",()=>done({pass:true,n}),{cls:"go"})})}
+   el.insertAdjacentHTML("beforeend",`<p class="small mute" style="text-align:center;margin-top:8px">${live&&count?`I counted a change each time the chord I heard switched and held. I can't tell whether every string rang, so the number you saved is the one that counts.`:"This is your own count. Nothing was measured."}</p>`);
+   speak(n>=GOAL?"Song ready.":up>0&&prev?"New best.":"Saved.");resultCTA(true,()=>ready(),()=>done({pass:true,n}),{againLabel:"↻ Another minute"})})}
  ready()}
 
 /* ---------- blocks: tune, info ---------- */
@@ -402,14 +418,24 @@ function ensureSess(force){if(force||!S.sess||S.sess.d!==today()){S.sess={d:toda
 function session(){const ss=ensureSess();mode(true);scrollTo(0,0);
  while(ss.i<ss.plan.length&&ss.plan[ss.i].need&&ss.res[ss.plan.findIndex(x=>x.id===ss.plan[ss.i].need)]!=="pass"){ss.res[ss.i]="na";ss.i++}
  $("#segs").innerHTML=ss.plan.map((b,i)=>`<i class="${ss.res[i]==="pass"?"d":ss.res[i]==="miss"||ss.res[i]==="skip"?"m":i===ss.i?"c":""}"></i>`).join("");
+ $("#prev").style.visibility=backFn()?"visible":"hidden";
  if(ss.i>=ss.plan.length)return summary();const b=ss.plan[ss.i];
- runBlock(view,b,r=>{stopAll();ss.res[ss.i]=r.skip?"skip":r.pass===false?"miss":"pass";ss.i++;save();session()})}
+ runBlock(view,b,r=>{stopAll();const was=ss.res[ss.i],now=r.skip?"skip":r.pass===false?"miss":"pass";
+  /* a pass earlier today stays a pass if a later retry goes worse */
+  ss.res[ss.i]=was==="pass"?"pass":was==="miss"&&now==="skip"?"miss":now;if(ss.ret!=null){ss.i=ss.ret;ss.ret=null}else ss.i++;save();session()})}
+/* Back: the exercise before this one in today's session (null outside a session or on the first one) */
+function backFn(){if(soloOn||!document.body.classList.contains("session"))return null;const ss=S.sess;if(!ss||ss.d!==today())return null;let j=Math.min(ss.i,ss.plan.length)-1;while(j>=0&&ss.res[j]==="na")j--;if(j<0)return null;
+ return()=>{stopAll();ss.i=j;ss.ret=null;save();session()}}
+/* Redo one exercise from the summary, then come back to the summary */
+function redo(j){const ss=S.sess;stopAll();ss.ret=ss.plan.length;ss.i=j;save();session()}
 function summary(){const ss=S.sess,real=ss.plan.map((b,i)=>[b,ss.res[i]]).filter(([b,r])=>r!=="na"&&b.k!=="info"&&b.k!=="placed"),ok=real.filter(([,r])=>r==="pass").length;
  if(ok>0)S.days[today()]={n:ok,of:real.length};ss.done=true;save();const nr=nextRung(),fs=focusSong(),miss=real.filter(([,r])=>r!=="pass");
  const good=real.filter(([b,r])=>r==="pass"&&(b.k==="rung"||b.k==="song")).map(([b])=>b.t.replace(/^New skill: /,""))[0];
  view.innerHTML=`<p class="kick">${streak()>1?`🔥 ${streak()} days in a row`:"Session finished"}</p><h1>${ok===real.length?"That's a full session":ok?`${ok} of ${real.length} done`:"Nothing passed today"}</h1>
  <p class="line">${ok?`${good?`Today's win: ${esc(good)}. `:""}${miss.length?`Coming back tomorrow: ${esc([...new Set(miss.map(([b])=>b.t.replace(/: once more$/,"")))].slice(0,2).join(" and "))}.`:nr?`Tomorrow: ${esc(nr.t.toLowerCase())}.`:`Tomorrow: ${esc(fs.t)}, ${LEVELS[songGoal(fs)].n.toLowerCase()}.`}`:"That happens. A skipped block doesn't count as done, so today stays open. Even five minutes tomorrow keeps things moving."}</p>
- <div class="tiles">${real.map(([b,r])=>`<div class="tile ${r==="pass"?"done":"miss"}"><span class="ic">${r==="pass"?"✓":r==="skip"?"–":"○"}</span><span><b>${esc(b.t)}</b><span class="s">${r==="pass"?"done":r==="skip"?"skipped, comes back tomorrow":"not yet, comes back tomorrow"}</span></span><span></span></div>`).join("")}</div>`;
+ <div class="tiles">${real.map(([b,r])=>`<div class="tile ${r==="pass"?"done":"miss"}"><span class="ic">${r==="pass"?"✓":r==="skip"?"–":"○"}</span><span><b>${esc(b.t)}</b><span class="s">${r==="pass"?"done":r==="skip"?"skipped, comes back tomorrow":"not yet, comes back tomorrow"}</span></span><button class="small" data-redo="${ss.plan.indexOf(b)}" aria-label="Do ${esc(b.t)} again">${r==="pass"?"↻ Again":"Try now"}</button></div>`).join("")}</div>
+ <p class="small mute" style="text-align:center">Want another go at something? Tap it. You come back here after.</p>`;
+ view.querySelectorAll("[data-redo]").forEach(x=>x.onclick=()=>redo(+x.dataset.redo));
  speak(ok?"Good session. See you tomorrow.":"See you tomorrow.");setCTA("Done",()=>{location.hash="today"},{cls:"go"})}
 
 /* ---------- today ---------- */
@@ -472,7 +498,7 @@ function sheetBlock(el,s,done){const txt=(S.sheets||{})[s.id]||"";let on=false,r
  function go(){on=true;last=0;if(click)player.start({pattern:"--------",bpm:s.bpm>130?s.bpm/2:s.bpm,guitar:false,click:true,countIn:false,onCell:()=>{}});raf=requestAnimationFrame(tick)}
  activeStop=()=>{halt()};cta()}
 let soloOn=false;
-function solo(fn){soloOn=true;mode(true);$("#segs").innerHTML="";scrollTo(0,0);fn(view)}
+function solo(fn){soloOn=true;mode(true);$("#segs").innerHTML="";$("#prev").style.visibility="hidden";scrollTo(0,0);fn(view)}
 function back(h){stopAll();soloOn=false;if(location.hash==="#"+h)route();else location.hash=h}
 
 /* ---------- tuner + more ---------- */
@@ -507,6 +533,7 @@ function renderAcct(){const el=$("[data-acct]");if(!el)return;
 /* ---------- routing + start ---------- */
 function route(){stopAll();soloOn=false;setCTA(null);const h=location.hash.slice(1);
  if(h==="session")session();else if(h==="songs")songsView();else if(h.startsWith("song-"))songView(h.slice(5));else if(h==="tuner")tunerView();else if(h==="more")moreView();else if(h==="path")pathView();else todayView()}
+$("#prev").onclick=()=>{const f=backFn();f&&f()};
 $("#exit").onclick=()=>{stopAll();if(soloOn){soloOn=false;route()}else location.hash="today"};
 $("#help").onclick=()=>askSheet(soloOn?"a practice exercise":"today's session, block: "+(((S.sess&&S.sess.plan[S.sess.i])||{}).t||"summary"));
 addEventListener("hashchange",()=>{route();scrollTo(0,0)});route();

@@ -36,7 +36,7 @@ a{color:inherit}.mute{color:var(--mute)}.small{font-size:14px}.ok{color:var(--ok
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 #app{max-width:560px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 16px calc(150px + env(safe-area-inset-bottom))}
-body.session #app{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
+body.session #app{padding-bottom:calc(190px + env(safe-area-inset-bottom))}
 #tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--panel);border-top:1.5px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom)}
 #tabs a{display:grid;place-items:center;min-height:58px;text-decoration:none;font:600 14px Barlow,sans-serif;color:var(--mute);gap:0}
 #tabs a svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -121,10 +121,24 @@ input.txt{min-height:48px;padding:0 12px;border-radius:12px;border:1.5px solid v
 .chords{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px}.chords button{height:auto;padding:8px 4px;display:grid;justify-items:center}
 .path{display:grid;gap:8px;margin:10px 0}.pr{display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;align-items:center}.pr .ck{width:30px;height:30px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-weight:700}.pr.done .ck{background:var(--ok);border-color:var(--ok);color:var(--panel)}.pr.cur .ck{border-color:var(--hot)}
 #toast{position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));z-index:30;max-width:536px;margin:0 auto}
+
+/* result screens: retry/back row, tip, the take report */
+#cta .alt{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}#cta .alt button{min-height:48px;font-weight:600}
+#top #prev{font-size:26px;line-height:1;padding:0 0 3px}
+.tip{background:var(--panel);border:1.5px solid var(--line);border-left:5px solid var(--hot);border-radius:12px;padding:10px 14px;margin:12px 0}.tip b{font:700 18px var(--hd)}.tip p{font-size:18px;margin-top:2px}
+.rep h3{font-size:20px}.said{margin:6px 0 4px;padding-left:20px}.said li{margin:3px 0}
+.tl{overflow-x:auto;margin:10px -4px 0;padding:0 4px;-webkit-overflow-scrolling:touch}.tl svg{display:block}
+.legend{margin:4px 0 8px}
+.bt{display:grid;gap:3px;margin:10px 0 0;font-size:14px}.bc{display:grid;gap:2px;text-align:center;background:var(--panel);border:1.5px solid var(--line);border-radius:8px;padding:4px 2px}.bc.lab{background:none;border:none;text-align:left;color:var(--mute)}.bc.gap{opacity:.85;border-style:dashed}.bc b{font-weight:700}
+
+.rules{list-style:none;padding:0;margin:6px 0}.rules li{display:grid;grid-template-columns:22px 1fr auto;gap:6px;padding:6px 0;border-bottom:1px solid var(--line)}.rules li span:first-child{font-weight:700}.rules li b{color:var(--ink)}
+.lim{margin:12px 0 4px;background:var(--panel);border:1.5px solid var(--line);border-radius:12px;padding:8px 14px}.lim summary{font-weight:600;cursor:pointer;min-height:32px;display:flex;align-items:center}.lim ul{margin:6px 0;padding-left:20px;font-size:15px}.lim li{margin:4px 0}
+.rounds{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.rounds span{display:grid;place-items:center;width:40px;height:44px;border-radius:8px;border:1.5px solid var(--line);font-size:12px;line-height:1.1}.rounds span b{font-size:17px}.rounds span.ok{border-color:var(--ok)}.rounds span.bad{border-color:var(--bad)}
+.tile button.small{min-height:44px;padding:0 12px;font-size:15px}
 </style>
 </head>
 <body>
-<div id="app"><div id="top"><button id="exit" aria-label="Leave session">✕</button><div class="segs" id="segs"></div><button id="help" aria-label="Ask your coach">?</button></div><main id="view"><p class="mute">Loading…</p></main></div>
+<div id="app"><div id="top"><button id="exit" aria-label="Leave session">✕</button><button id="prev" aria-label="Previous exercise">‹</button><div class="segs" id="segs"></div><button id="help" aria-label="Ask your coach">?</button></div><main id="view"><p class="mute">Loading…</p></main></div>
 <div id="cta"><div class="in"></div></div>
 <nav id="tabs" aria-label="Sections">
 <a href="#today" data-n="today"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Today</a>
@@ -137,6 +151,7 @@ input.txt{min-height:48px;padding:0 12px;border-radius:12px;border:1.5px solid v
 <script src="data.js?v=10"></script>
 <script src="engine.js?v=10"></script>
 <script src="live.js?v=10"></script>
-<script src="app.js?v=10"></script>
+<script src="feedback.js?v=1"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>
