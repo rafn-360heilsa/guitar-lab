@@ -24,7 +24,14 @@ const click=(t0,acc)=>beep(1900,t0,0.035,acc?0.32:0.22);
 
 /* ---------- microphone ---------- */
 let mic=false,noMic=!(L&&L.supported&&L.supported());
-async function startMic(){E.ac();if(mic)return true;if(noMic)return false;try{await L.start();L.soft=true;mic=true;return true}catch(e){noMic=true;return false}}
+async function startMic(){E.ac();if(noMic)return false;if(mic&&L.on&&L.health==="ok")return true;try{await L.ensure();L.soft=true;mic=true;return true}catch(e){if(!mic)noMic=true;return false}}
+/* Same as the grown-up app: when the phone sleeps iOS can stop the mic. Say so plainly, and one tap brings it back (no new permission prompt unless iOS ended it). */
+function micWarn(h){let b=document.getElementById("micwarn");const bad=L&&L.wanted&&(h==="needtap"||h==="stalled"||h==="silent");
+ if(!bad){if(b)b.remove();return}
+ if(!b){b=document.createElement("button");b.id="micwarn";b.type="button";b.style.cssText="position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:60;min-height:56px;background:var(--hot);color:#fff;border:0;border-radius:16px;font-weight:800;font-size:18px;box-shadow:0 6px 20px rgba(0,0,0,.3)";
+  b.onclick=async()=>{b.textContent="Kveiki á hljóðnemanum…";try{await L.restart();micWarn(L.health)}catch(e){b.textContent="Náði ekki í hljóðnemann. Leyfðu hann í Stillingum og ýttu aftur."}};document.body.appendChild(b)}
+ b.textContent=h==="stalled"?"🎙 Tengi hljóðnemann aftur… (ýttu til að hjálpa)":"🎙 Hljóðneminn datt út. Ýttu hér til að kveikja á honum aftur."}
+if(L&&L.on_)L.on_("health",micWarn);
 const micReady=startMic;
 /* Which note was just plucked? The checking lives in live.js (PluckDet): the note's harmonics must jump at the attack,
    explain most of the new sound, still be there a third of a second later, and be thin steady lines.
@@ -151,7 +158,7 @@ function tunerWidget(el,o){o=o||{};const NAMES=["E","A","D","G","H","E"],NUM=[6,
  const stop=()=>{if(!on)return;on=false;un.forEach(f=>f());un=[];cancelAnimationFrame(raf);q("[data-go]").textContent="🎙 Byrja";idle()};
  const begin=()=>{on=true;q("[data-go]").textContent="Stoppa";idle();un.push(L.on_("pitch",onPitch));paint()};
  q("[data-go]").onclick=async()=>{if(on){stop();return}if(!(await micReady()))return;begin()};
- if(L&&L.on)begin();
+ if(L&&L.on){begin();if(L.health!=="ok")L.ensure().catch(()=>{})}
  return stop}
 
 
