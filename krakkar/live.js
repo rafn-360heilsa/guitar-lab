@@ -11,7 +11,7 @@ L.setChords=(names,c)=>{capo=c||0;cands=names&&names.length?names.map(n=>({n,T:E
 /* iOS (and Android) silently kill the mic when the screen locks or the app goes to the background: the track ends or is muted
    and the AudioContext is suspended or "interrupted", while nothing tells the page. L.health tracks that, a watchdog repairs it,
    and the UI shows a "tap to turn the mic back on" banner when a repair needs a tap (iOS only resumes audio from a tap). */
-let lastData=0,wd=0,modCtx=null,restarting=null,autoTries=0,mutedSince=0;L.health="off";
+let lastSound=0,startedMs=0,silentTries=0,lastData=0,wd=0,modCtx=null,restarting=null,autoTries=0,mutedSince=0;L.health="off";
 const nowMs=()=>(root.performance&&performance.now())||Date.now();
 function setHealth(h){if(h!==L.health){L.health=h;emit("health",h)}}
 L.info=()=>({health:L.health,ctx:ctx?ctx.state:"none",sr:sr||0,track:stream&&stream.getAudioTracks()[0]?(stream.getAudioTracks()[0].readyState+(stream.getAudioTracks()[0].muted?"/muted":"")):"none",age:L.on?Math.round(nowMs()-lastData):-1});
@@ -19,7 +19,10 @@ function check(){if(!L.on){setHealth("off");return}const tr=stream&&stream.getAu
  if(ctx&&ctx.state!=="running"){try{ctx.resume().catch(()=>{})}catch(e){}}
  if(tr&&tr.muted){if(!mutedSince)mutedSince=nowMs()}else mutedSince=0;
  const ended=!tr||tr.readyState!=="live",bad=ended||(ctx&&ctx.state!=="running")||age>1500||(mutedSince&&nowMs()-mutedSince>1500);
- if(!bad){autoTries=0;setHealth("ok");return}
+ /* a working mic never sends exact zeros for seconds (even a quiet room has some noise): iOS sometimes hands over a dead, silent stream */
+ const silent=!bad&&nowMs()-startedMs>2500&&nowMs()-lastSound>2500;
+ if(silent){setHealth(silentTries>=1?"silent":"stalled");if(vis&&!restarting&&silentTries<1){silentTries++;L.restart().catch(()=>{})}return}
+ if(!bad){autoTries=0;if(nowMs()-lastSound<500)silentTries=0;setHealth("ok");return}
  setHealth(autoTries>=2?"needtap":"stalled");
  if(vis&&!restarting&&autoTries<2&&(ended||age>3000||(mutedSince&&nowMs()-mutedSince>3000))){autoTries++;L.restart().catch(()=>{})}}
 function hardStop(){L.on=false;clearInterval(wd);wd=0;try{src&&src.disconnect()}catch(e){}try{node&&node.disconnect()}catch(e){}if(node&&node.port)node.port.onmessage=null;if(node)node.onaudioprocess=null;stream&&stream.getTracks().forEach(t=>{t.onended=t.onmute=t.onunmute=null;t.stop()});stream=null}
@@ -35,17 +38,17 @@ L.start=async()=>{if(L.on)return true;ctx=E.ac();
  else{node=ctx.createScriptProcessor(1024,1,1);node.onaudioprocess=ev=>push(ev.inputBuffer.getChannelData(0).slice(0),Math.round(ev.playbackTime*sr)-1024)}
  const mute=ctx.createGain();mute.gain.value=0;src.connect(node);node.connect(mute).connect(ctx.destination);
  stream.getAudioTracks().forEach(t=>{t.onended=check;t.onmute=check;t.onunmute=check});
- writeAbs=0;procAbs=0;prev=null;fluxHist=[];det=null;frameOffset=null;L.on=true;L.t0=null;lastData=nowMs();mutedSince=0;clearInterval(wd);wd=setInterval(check,700);L.wanted=true;setHealth("ok");return true};
+ writeAbs=0;procAbs=0;prev=null;fluxHist=[];det=null;frameOffset=null;L.on=true;L.t0=null;lastData=nowMs();startedMs=lastData;mutedSince=0;clearInterval(wd);wd=setInterval(check,700);L.wanted=true;setHealth("ok");return true};
 L.stop=()=>{L.wanted=false;if(!L.on)return;hardStop();setHealth("off")};L._track=()=>stream&&stream.getAudioTracks()[0];
 /* Throw away the old stream and open the mic again. Call it from a tap when you can: iOS only resumes audio from a tap. */
 L.restart=()=>{if(restarting)return restarting;restarting=(async()=>{try{const c=E.ac();if(c.state!=="running"){try{c.resume()}catch(e){}}hardStop();await L.start();return true}catch(e){setHealth("needtap");throw e}finally{restarting=null}})();return restarting};
 if(root.document&&document.addEventListener){
- document.addEventListener("visibilitychange",()=>{if(document.hidden||!L.wanted)return;autoTries=0;if(L.on)check();else if(!restarting)L.restart().catch(()=>{})});
+ document.addEventListener("visibilitychange",()=>{if(document.hidden||!L.wanted)return;autoTries=0;silentTries=0;if(L.on)check();else if(!restarting)L.restart().catch(()=>{})});
  root.addEventListener&&root.addEventListener("pageshow",()=>{if(L.on){autoTries=0;check()}});
  /* any tap while the mic is broken repairs it: that tap is what iOS needs to let audio run again */
- document.addEventListener("pointerdown",e=>{if(L.wanted&&L.health!=="ok"&&!(e.target&&e.target.id==="micwarn")){autoTries=0;L.restart().catch(()=>{})}},true)}
+ document.addEventListener("pointerdown",e=>{if(L.wanted&&L.health!=="ok"&&!(e.target&&e.target.id==="micwarn")){autoTries=0;silentTries=0;L.restart().catch(()=>{})}},true)}
 let frameOffset=null;
-function push(d,f){lastData=nowMs();if(frameOffset===null){frameOffset=f-0;writeAbs=f;procAbs=f}
+function push(d,f){const tn=nowMs();lastData=tn;for(let i=0;i<d.length;i+=16)if(d[i]!==0){lastSound=tn;break}if(frameOffset===null){frameOffset=f-0;writeAbs=f;procAbs=f}
  if(f!==writeAbs){writeAbs=f;if(procAbs<f-bufLen/2)procAbs=f}
  for(let i=0;i<d.length;i++)buf[(writeAbs+i)%bufLen]=d[i];writeAbs+=d.length;
   while(writeAbs-procAbs>=N){step(procAbs);procAbs+=H}
