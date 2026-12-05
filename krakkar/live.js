@@ -142,34 +142,63 @@ L.probe=(f0s,o)=>{o=o||{};const dec=Math.max(1,Math.round(sr/12000)),n=o.n||4096
 function specOf(raw,srIn,n){const dec=Math.max(1,Math.round(srIn/12000)),fs=srIn/dec,re=new Float32Array(n),im=new Float32Array(n),o=raw.length-n*dec;
  for(let i=0;i<n;i++){let v=0;for(let j=0;j<dec;j++)v+=raw[o+i*dec+j];re[i]=v/dec*(0.5-0.5*Math.cos(2*Math.PI*i/(n-1)))}fftIn(re,im);
  const P=new Float32Array(n>>1);for(let k=0;k<P.length;k++)P[k]=re[k]*re[k]+im[k]*im[k];return{P,hz:fs/n,dec}}
-function PluckDet(cands,o){this.c=cands;this.o=Object.assign({minGain:12,gainShare:0.04,sustain:0.12,peaky:0.85,explain:0.66},o||{});this.H=[];this.q=[];this.last=-9}
+function PluckDet(cands,o){this.c=cands;this.o=Object.assign({minGain:1.5,gainShare:0.12,sustain:0.12,peaky:0.8,explain:0.66},o||{});this.H=[];this.q=[];this.last=-9;this.hit=[-9,-1,0];this.ref=0;this.refT=0;this.rq=[];
+ /* A thick string through a phone mic (and on a small guitar) has almost no fundamental: its sound sits in harmonics 2 to 10.
+    So low notes are followed over more harmonics (up to about 1700 Hz, at least 4, at most 10). */
+ this.nh=cands.map(f=>Math.max(4,Math.min(10,Math.floor(1700/f))));
+ /* "own" harmonics: the ones that are not also a harmonic of a higher candidate (string 6's 3rd and 4th harmonics are the open strings 2 and 1).
+    Only they can tell a low string from the higher string sounding inside it. */
+ this.own=cands.map((f,i)=>{const m=[];for(let h=1;h<=this.nh[i];h++){m.push(!cands.some(g=>{if(g<f*1.4)return false;const r=f*h/g;return r>0.97&&Math.abs(r/Math.round(r)-1)<0.02}))}return m})}
 /* t: time of the attack on the audio clock */
 PluckDet.prototype.trigger=function(t){if(t-this.last<0.16)return;this.last=t;this.q.push(t)};
 PluckDet.prototype.feat=function(sp){const {P,hz}=sp,hi=Math.min(P.length-3,Math.floor(3500/hz)),lo=Math.floor(70/hz);let tot=0;for(let k=lo;k<hi;k++)tot+=P[k];
- const eh=this.c.map(f0=>{const a=[0,0,0,0];for(let h=1;h<=4;h++){const f=f0*h,k=Math.round(f/hz),w=Math.max(1,Math.round(f*0.02/hz));if(k+w<hi)for(let q=k-w;q<=k+w;q++)a[h-1]+=P[q]}return a});return{tot,eh,P,lo,hi}};
+ const eh=this.c.map((f0,ci)=>{const nh=this.nh[ci],a=new Array(nh).fill(0);for(let h=1;h<=nh;h++){const f=f0*h,k=Math.round(f/hz),w=Math.max(1,Math.round(f*0.02/hz));if(k+w<hi)for(let q=k-w;q<=k+w;q++)a[h-1]+=P[q]}return a});return{tot,eh,P,lo,hi}};
 /* Call about every 40 ms with the audio-clock time of the newest sample. spec(n,tEnd) returns specOf() of the n-point frame ending at tEnd.
    Every measurement is taken at a fixed offset from the attack, so a busy phone that calls this late still gets the same answer. Returns a list of confirmed notes (usually none or one). */
-PluckDet.prototype.tick=function(t,spec){const H=this.H;H.push({t,tot:this.feat(spec(2048,t)).tot});if(H.length>12)H.shift();
- const old=H[H.length-4];if(old&&t-old.t<0.3&&H[H.length-1].tot>old.tot*1.8&&t-this.last>0.25){this.last=t-0.07;this.q.push(t-0.07)}
- const out=[];while(this.q.length&&t>=this.q[0]+0.35){const r=this.judge(this.q.shift(),spec);if(r)out.push(r)}return out};
-PluckDet.prototype.judge=function(t0,spec){const o=this.o,pd={t0};this.lastInfo=null;
- const pre=this.feat(spec(2048,pd.t0-0.04)),p1=this.feat(spec(2048,pd.t0+0.17)),p2=this.feat(spec(2048,pd.t0+0.34));
+PluckDet.prototype.tick=function(t,spec){const H=this.H,ft=this.feat(spec(2048,t)),es=ft.eh.map(a=>{let v=0;for(const x of a)v+=x;return v});H.push({t,tot:ft.tot,es});if(H.length>12)H.shift();
+ /* A soft pluck while other strings ring may not look like an attack to the strum detector. So also start a check when the whole sound,
+    or any one candidate's set of harmonics, has clearly grown over the last tenth of a second. */
+ const old=H[H.length-4];if(old&&t-old.t<0.3&&t-this.last>0.25&&(ft.tot>old.tot*1.8||es.some((v,i)=>v>old.es[i]*1.5+0.04*ft.tot&&v-old.es[i]>=this.o.minGain))){this.last=t-0.07;this.q.push(t-0.07)}
+ /* An attack time can be a little early, and then a slow thick string looks as if it is still swelling: such a note is measured once more 70 ms later.
+    The same note confirmed twice within a quarter of a second is one pluck. */
+ const out=[],take=r=>{if(!r)return;const h=this.hit,dt=r.t0-h[0];/* the same note again right away and much weaker is the first pluck still settling, not a new one */if(r.i===h[1]&&(dt<0.2||(dt<0.3&&r.g<0.25*h[2])))return;
+  /* ringing strings beat against each other and make tiny swells: a "pluck" far weaker (under a seventh as loud) than the plucks just before it is one of those */
+  const ref=this.ref*Math.exp(-(r.t0-this.refT)/4);if(r.g<0.02*ref)return;this.ref=Math.max(ref,r.g);this.refT=r.t0;this.hit=[r.t0,r.i,r.g];out.push(r)};
+ while(this.q.length&&t>=this.q[0]+0.35){const nx=this.q[1];if(nx!=null&&nx<this.q[0]+0.36&&t<nx+0.12)break;const t0=this.q.shift(),r=this.judge(t0,spec,0,this.q[0]);if(!r&&this.swell)this.rq.push([t0,0.07]);else take(r)}
+ while(this.rq.length&&t>=this.rq[0][0]+0.35+this.rq[0][1]){const [t0,sh]=this.rq.shift(),r=this.judge(t0,spec,sh);if(!r&&this.swell&&sh<0.1)this.rq.push([t0,0.15]);else take(r)}return out};
+PluckDet.prototype.judge=function(t0,spec,sh,next){const o=this.o,pd={t0};this.lastInfo=null;this.swell=false;sh=sh||0;
+ /* In a quick run of notes the next pluck lands inside the "is it still there" window. Then that look is taken just before the next pluck,
+    and only asks that the note is still sounding (the next pluck makes the sound grow, which is not a swell). */
+ const tot1=tE=>{const sp=spec(1024,tE),P=sp.P,hi=Math.min(P.length-3,Math.floor(3500/sp.hz));let v=0;for(let k=Math.floor(70/sp.hz);k<hi;k++)v+=P[k];return v};
+ const crowd=next!=null&&next>=t0+0.22&&next<t0+sh+0.36&&tot1(next+0.11)>=1.4*tot1(next-0.02),t2=crowd?next-0.02:t0+sh+0.34;
+ const pre=this.feat(spec(2048,pd.t0-0.04)),p1=this.feat(spec(2048,pd.t0+sh+0.17)),p2=this.feat(spec(2048,t2));
  /* 1. which candidate gained energy at the attack? */
- const G=this.c.map((_,i)=>{const d=p1.eh[i].map((v,h)=>Math.max(0,v-pre.eh[i][h])),g=d[0]+d[1]+d[2]+d[3];return g>=o.gainShare*p1.tot&&g>=o.minGain&&d[0]+d[1]>=0.1*g?g:0});
+ const OWN=[],GA=[],sum=a=>{let t=0;for(const v of a)t+=v;return t},G=this.c.map((_,i)=>{let g=0,own=0;p1.eh[i].forEach((v,h)=>{const d=Math.max(0,v-pre.eh[i][h]);g+=d;if(this.own[i][h])own+=d});OWN.push(own);
+  /* the note must have gained real energy, some of it in harmonics that are its own */
+  const ok=g>=o.gainShare*p1.tot&&g>=o.minGain&&g>=(o.regain||0.2)*sum(pre.eh[i]);GA.push(ok?g:0);return ok&&own>=0.06*g?g:0});
  let best=-1;G.forEach((g,i)=>{if(g>0&&(best<0||g>G[best]))best=i});
- /* a thick string also lights up the note an octave or a twelfth above it: prefer the lower note when it explains the sound too */
- if(best>=0)this.c.forEach((f,j)=>{const r=this.c[best]/f;if(j!==best&&G[j]>=0.5*G[best]&&[2,3,4].some(m=>Math.abs(r/m-1)<0.02))best=j});
+ /* A thick string also lights up the open strings an octave or a twelfth above it. The lower note wins when its own harmonics sounded too.
+    When a thick string is plucked again while it still rings, its slow low harmonics hardly grow, so there it wins when its whole set of
+    harmonics gained clearly more than the higher note's, its own harmonics grew at least a little, and they are plainly there. */
+ if(best>=0){const b0=best,Pb=sum(p1.eh[b0]);this.c.forEach((f,j)=>{if(j===b0||f>=this.c[best])return;const r=this.c[b0]/f;if(![2,3,4].some(m=>Math.abs(r/m-1)<0.02))return;
+   let ownP=0;p1.eh[j].forEach((v,h)=>{if(this.own[j][h])ownP+=v});
+   if((G[j]>0&&OWN[j]>=0.1*G[b0])||(GA[j]>=1.15*G[b0]&&OWN[j]>=0.015*GA[j]&&ownP>=0.15*Pb)){best=j;G[j]=GA[j]}})}
  if(best<0)return null;
  /* all the energy that appeared with this attack: one plucked note explains most of it, a band or a TV does not */
  let tg=0;for(let k=p1.lo;k<p1.hi;k++){const dl=p1.P[k]-pre.P[k];if(dl>0)tg+=dl}const ex=tg>0?G[best]/tg:0;
  /* 2. still there a moment later, and fading rather than swelling */
  const e1=p1.eh[best].reduce((a,b)=>a+b,0),e2=p2.eh[best].reduce((a,b)=>a+b,0),sus=e2/(e1||1);
  /* 3. thin steady lines */
- const hiS=spec(4096,pd.t0+0.34),P=hiS.P,hz=hiS.hz,f0=this.c[best];let line=0,nb=0,nPk=0,top=0;
- for(let h=1;h<=4;h++){const f=f0*h,k=Math.round(f/hz),w=Math.max(1,Math.round(f*0.02/hz));if(k+w+9>=P.length)continue;let kp=k;for(let q=k-w;q<=k+w;q++)if(P[q]>P[kp])kp=q;
+ const hiS=spec(4096,t2),P=hiS.P,hz=hiS.hz,f0=this.c[best];let line=0,nb=0,nPk=0,top=0,nM=0;
+ for(let h=1;h<=this.nh[best];h++){const f=f0*h,k=Math.round(f/hz),w=Math.max(1,Math.round(f*0.02/hz));if(k+w+9>=P.length)continue;nM++;let kp=k;for(let q=k-w;q<=k+w;q++)if(P[q]>P[kp])kp=q;
   let l=0,n=0;for(let q=kp-8;q<=kp+8;q++){n+=P[q];if(Math.abs(q-kp)<=1)l+=P[q]}line+=l;nb+=n;top=Math.max(top,l);if(n>0&&l/n>=o.peaky)nPk++}
  const pk=nb>0?line/nb:0,pure=line>0&&top/line>=0.85&&pk>=0.92,info={i:best,g:G[best],sus,pk,nPk,ex,t0:pd.t0};this.lastInfo=info;
- return ex>=o.explain&&sus>=o.sustain&&sus<=0.9&&p2.tot<=1.15*p1.tot&&pk>=o.peaky&&(nPk>=2||pure)?info:null};
+ /* A thick string hardly fades in the first third of a second (sus near 1), so very clean steady lines may hold level; anything that swells is not a pluck. */
+ /* Another string still ringing can sit right beside one of this note's harmonics and blur that one line.
+    So the lines count as thin either all together (pk) or when most of them are thin one by one. */
+ const most=nPk>=Math.max(3,Math.ceil(0.6*nM)),susMax=(pk>=0.92&&nPk>=3)||most?0.98:0.9,rest=ex>=o.explain&&sus>=o.sustain&&(pk>=o.peaky||most)&&(nPk>=2||pure),still=crowd||(sus<=susMax&&p2.tot<=1.15*p1.tot);
+ if(rest&&!still&&sus<1.6)this.swell=true;
+ return rest&&still?info:null};
 L.specOf=specOf;L.PluckDet=PluckDet;L.spec=(n,tEnd)=>{const dec=Math.max(1,Math.round(sr/12000)),end=tEnd==null?writeAbs:Math.min(writeAbs,Math.round(tEnd*sr));return specOf(slice(end-n*dec,n*dec),sr,n)};L.clock=()=>writeAbs/sr;
 L._emit=emit;
 L.ensure=async()=>{if(L.on&&L.health==="ok"&&!trackEnded())return true;if(L.on||stream)await L.restart();else await L.start();return true};
