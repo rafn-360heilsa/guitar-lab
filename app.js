@@ -124,7 +124,7 @@ function micWarn(h){let b=$("#micwarn");const bad=L&&L.wanted&&(h==="needtap"||h
  if(!bad){if(b)b.remove();return}
  if(!b){b=document.createElement("button");b.id="micwarn";b.type="button";b.style.cssText="position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:60;min-height:52px;background:var(--hot);color:#fff;border:0;border-radius:14px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.35)";
   b.onclick=async()=>{b.textContent="Turning the mic back on…";try{await L.restart();micWarn(L.health)}catch(e){b.textContent="Couldn't open the mic. Check Settings › Safari › Microphone, then tap again."}};document.body.appendChild(b)}
- b.textContent=h==="silent"?"🎙 Your phone is giving the app pure silence, not the mic. Tap here to reconnect. If it keeps happening, close the app and open it again.":h==="needtap"?"🎙 The mic stopped listening. Tap here to turn it back on.":"🎙 Mic paused. Reconnecting… (tap to help)"}
+ b.textContent=h==="silent"?"🎙 Your phone is giving the app pure silence, not the mic. Tap here to reconnect. If it keeps happening, close the app and open it again.":h==="needtap"?"🎙 The mic stopped listening. Tap here to turn it back on.":"🎙 Reconnecting the mic… (tap to help)"}
 if(L&&L.on_)L.on_("health",micWarn);
 function stopAll(){player.stop();if(activeStop){const f=activeStop;activeStop=null;f()}if(L)L.soft=false}
 
@@ -361,7 +361,7 @@ function tunerWidget(el,o){o=o||{};const NAMES=["E","A","D","G","B","E"],NUM=[6,
  /* live mic status under the needle, so "it hears nothing" is never a mystery */
  let lv=0,pk=0,lvT=0,msT=0,goodW=0;const W=()=>performance.now()/1000;const onLevel=v=>{lv=Math.max(lv,v.lev);pk=Math.max(pk,v.lev);lvT=W()};
  function micStatus(){const t=W();if(t-msT<0.3)return;msT=t;const el2=q("[data-ms]"),i=L.info?L.info():{health:L.on?"ok":"off"};let m,warn=false;
-  if(!on)m="Mic off";else if(i.health==="silent"){m="The phone sends pure silence (no mic signal at all). Tap the red bar.";warn=true;if(shown)idle()}else if(i.health!=="ok"){m="The mic stopped. Tap anywhere to turn it back on.";warn=true;if(shown)idle()}
+  if(!on)m="Mic off";else if(i.health==="silent"){m="The phone sends pure silence (no mic signal at all). Tap the red bar.";warn=true;if(shown)idle()}else if(i.health==="paused"){m="iPhone has paused the mic for a moment. It comes back by itself.";warn=true}else if(i.health==="stalled"){m="Reconnecting the mic…";warn=true}else if(i.health!=="ok"){m="The mic stopped. Tap the red bar to turn it back on.";warn=true;if(shown)idle()}
   else if(t-lvT>1.2){m="Mic is on, but no sound is coming in. Tap Stop, then Start again.";warn=true}
   else if(pk<0.003)m="Listening… it's very quiet here. Pluck a string near the phone.";
   else if(t-goodW<1)m="Listening · hearing your guitar";

@@ -8,45 +8,56 @@ function emit(k,v){(L.listeners[k]||[]).forEach(f=>{try{f(v)}catch(e){}})}
 L.on_=(k,f)=>{(L.listeners[k]=L.listeners[k]||[]).push(f);return()=>{L.listeners[k]=L.listeners[k].filter(g=>g!==f)}};
 L.supported=()=>!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&root.isSecureContext);
 L.setChords=(names,c)=>{capo=c||0;cands=names&&names.length?names.map(n=>({n,T:E.pitchClasses(root.GL.CH,n,capo)})):null};
-/* iOS (and Android) silently kill the mic when the screen locks or the app goes to the background: the track ends or is muted
-   and the AudioContext is suspended or "interrupted", while nothing tells the page. L.health tracks that, a watchdog repairs it,
-   and the UI shows a "tap to turn the mic back on" banner when a repair needs a tap (iOS only resumes audio from a tap). */
-let lastSound=0,startedMs=0,silentTries=0,lastData=0,wd=0,modCtx=null,restarting=null,autoTries=0,mutedSince=0;L.health="off";
+/* Keeping the mic alive on iPhone.
+   iOS mutes or ends the mic and suspends audio when the screen locks or the app goes to the background, and nothing tells the page.
+   On a home-screen app every getUserMedia call can bring up the permission prompt again, so the mic is opened ONCE and reused:
+   - suspended/"interrupted" audio, a stalled or silent graph: resume the AudioContext and rebuild the nodes on the SAME stream;
+   - a muted track: wait, iOS unmutes it when the app is back in front;
+   - only a track that iOS has really ended needs getUserMedia again, and that only happens from a tap on the red bar.
+   L.health: ok | stalled (repairing) | paused (muted by iOS) | needtap | silent | off. */
+let lastSound=0,startedMs=0,lastData=0,wd=0,modCtx=null,busy=null,repairs=0,mutedSince=0,mod=false;L.health="off";
 const nowMs=()=>(root.performance&&performance.now())||Date.now();
 function setHealth(h){if(h!==L.health){L.health=h;emit("health",h)}}
-L.info=()=>({health:L.health,ctx:ctx?ctx.state:"none",sr:sr||0,track:stream&&stream.getAudioTracks()[0]?(stream.getAudioTracks()[0].readyState+(stream.getAudioTracks()[0].muted?"/muted":"")):"none",age:L.on?Math.round(nowMs()-lastData):-1});
-function check(){if(!L.on){setHealth("off");return}const tr=stream&&stream.getAudioTracks()[0],age=nowMs()-lastData,vis=!(root.document&&document.hidden);
+const track=()=>stream&&stream.getAudioTracks()[0];
+const trackEnded=()=>{const t=track();return !t||t.readyState!=="live"};
+L.info=()=>({health:L.health,ctx:ctx?ctx.state:"none",sr:sr||0,track:track()?(track().readyState+(track().muted?"/muted":"")):"none",age:L.on?Math.round(nowMs()-lastData):-1,repairs});
+L._track=track;
+function check(){if(!L.wanted){setHealth("off");return}const vis=!(root.document&&document.hidden);
+ if(!stream||trackEnded()){setHealth("needtap");return}
  if(ctx&&ctx.state!=="running"){try{ctx.resume().catch(()=>{})}catch(e){}}
- if(tr&&tr.muted){if(!mutedSince)mutedSince=nowMs()}else mutedSince=0;
- const ended=!tr||tr.readyState!=="live",bad=ended||(ctx&&ctx.state!=="running")||age>1500||(mutedSince&&nowMs()-mutedSince>1500);
- /* a working mic never sends exact zeros for seconds (even a quiet room has some noise): iOS sometimes hands over a dead, silent stream */
- const silent=!bad&&nowMs()-startedMs>2500&&nowMs()-lastSound>2500;
- if(silent){setHealth(silentTries>=1?"silent":"stalled");if(vis&&!restarting&&silentTries<1){silentTries++;L.restart().catch(()=>{})}return}
- if(!bad){autoTries=0;if(nowMs()-lastSound<500)silentTries=0;setHealth("ok");return}
- setHealth(autoTries>=2?"needtap":"stalled");
- if(vis&&!restarting&&autoTries<2&&(ended||age>3000||(mutedSince&&nowMs()-mutedSince>3000))){autoTries++;L.restart().catch(()=>{})}}
-function hardStop(){L.on=false;clearInterval(wd);wd=0;try{src&&src.disconnect()}catch(e){}try{node&&node.disconnect()}catch(e){}if(node&&node.port)node.port.onmessage=null;if(node)node.onaudioprocess=null;stream&&stream.getTracks().forEach(t=>{t.onended=t.onmute=t.onunmute=null;t.stop()});stream=null}
-L.start=async()=>{if(L.on)return true;ctx=E.ac();
- stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
- if(ctx.state!=="running"){try{await Promise.race([ctx.resume(),new Promise(r=>setTimeout(r,800))])}catch(e){}}
- sr=ctx.sampleRate;bufLen=sr*4;buf=new Float32Array(bufLen);
- src=ctx.createMediaStreamSource(stream);
- const code=`class T extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(1024);this.i=0;this.f=0}process(inp){const c=inp[0]&&inp[0][0];if(c){if(this.i===0)this.f=currentFrame;this.b.set(c,this.i);this.i+=c.length;if(this.i>=1024){this.port.postMessage({f:this.f,d:this.b.slice(0)});this.i=0}}return true}}registerProcessor("gl-tap",T)`;
+ const t=track(),n=nowMs();if(t.muted){if(!mutedSince)mutedSince=n;setHealth(n-mutedSince>8000&&vis?"needtap":"paused");return}mutedSince=0;
+ const stalled=(ctx&&ctx.state!=="running")||n-lastData>2000,silent=!stalled&&n-startedMs>3000&&n-lastSound>3000;
+ if(!stalled&&!silent){if(n-lastSound<500)repairs=0;setHealth("ok");return}
+ if(!vis)return;
+ /* rebuild the audio nodes on the same stream: no permission prompt. Two tries, then ask for a tap. */
+ if(repairs<2&&!busy&&n-startedMs>2000){repairs++;setHealth("stalled");rebuild().catch(()=>{});return}
+ setHealth(repairs>=2?(silent?"silent":"needtap"):"stalled")}
+function unhook(){try{src&&src.disconnect()}catch(e){}try{node&&node.disconnect()}catch(e){}if(node&&node.port)node.port.onmessage=null;if(node)node.onaudioprocess=null;src=node=null}
+const code=`class T extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(1024);this.i=0;this.f=0}process(inp){const c=inp[0]&&inp[0][0];if(c){if(this.i===0)this.f=currentFrame;this.b.set(c,this.i);this.i+=c.length;if(this.i>=1024){this.port.postMessage({f:this.f,d:this.b.slice(0)});this.i=0}}return true}}registerProcessor("gl-tap",T)`;
+/* connect the (already open) stream to the analysis code */
+async function hook(){ctx=E.ac();if(ctx.state!=="running"){try{await Promise.race([ctx.resume(),new Promise(r=>setTimeout(r,800))])}catch(e){}}
+ sr=ctx.sampleRate;if(!buf||bufLen!==sr*4){bufLen=sr*4;buf=new Float32Array(bufLen)}
+ unhook();src=ctx.createMediaStreamSource(stream);
  /* the worklet module can only be added once per AudioContext (a second registerProcessor with the same name fails) */
  if(modCtx!==ctx&&ctx.audioWorklet){try{await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code],{type:"application/javascript"})));modCtx=ctx}catch(e){}}
  if(modCtx===ctx){node=new AudioWorkletNode(ctx,"gl-tap");node.port.onmessage=e=>push(e.data.d,e.data.f)}
  else{node=ctx.createScriptProcessor(1024,1,1);node.onaudioprocess=ev=>push(ev.inputBuffer.getChannelData(0).slice(0),Math.round(ev.playbackTime*sr)-1024)}
  const mute=ctx.createGain();mute.gain.value=0;src.connect(node);node.connect(mute).connect(ctx.destination);
- stream.getAudioTracks().forEach(t=>{t.onended=check;t.onmute=check;t.onunmute=check});
- writeAbs=0;procAbs=0;prev=null;fluxHist=[];det=null;frameOffset=null;L.on=true;L.t0=null;lastData=nowMs();startedMs=lastData;mutedSince=0;clearInterval(wd);wd=setInterval(check,700);L.wanted=true;setHealth("ok");return true};
-L.stop=()=>{L.wanted=false;if(!L.on)return;hardStop();setHealth("off")};L._track=()=>stream&&stream.getAudioTracks()[0];
-/* Throw away the old stream and open the mic again. Call it from a tap when you can: iOS only resumes audio from a tap. */
-L.restart=()=>{if(restarting)return restarting;restarting=(async()=>{try{const c=E.ac();if(c.state!=="running"){try{c.resume()}catch(e){}}hardStop();await L.start();return true}catch(e){setHealth("needtap");throw e}finally{restarting=null}})();return restarting};
+ writeAbs=0;procAbs=0;prev=null;fluxHist=[];det=null;frameOffset=null;L.t0=null;lastData=lastSound=startedMs=nowMs();L.on=true}
+function rebuild(){if(busy)return busy;busy=(async()=>{try{if(trackEnded())throw new Error("ended");await hook();return true}finally{busy=null}})();return busy}
+async function openMic(){stream&&stream.getTracks().forEach(t=>{t.onended=t.onmute=t.onunmute=null;t.stop()});stream=null;
+ stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+ stream.getAudioTracks().forEach(t=>{t.onended=check;t.onmute=check;t.onunmute=()=>{mutedSince=0;repairs=0;rebuild().catch(()=>{})}})}
+L.start=async()=>{if(L.on&&!trackEnded())return true;E.ac();if(trackEnded())await openMic();await hook();L.wanted=true;repairs=0;mutedSince=0;clearInterval(wd);wd=setInterval(check,700);setHealth("ok");return true};
+L.stop=()=>{L.wanted=false;clearInterval(wd);wd=0;unhook();L.on=false;stream&&stream.getTracks().forEach(t=>{t.onended=t.onmute=t.onunmute=null;t.stop()});stream=null;setHealth("off")};
+/* Called from a tap (red bar, Start buttons): reuse the open mic when it is still alive, open it again only when iOS ended it. */
+L.restart=()=>{if(busy)return busy;busy=(async()=>{try{const c=E.ac();if(c.state!=="running"){try{c.resume()}catch(e){}}const wasSilent=L.health==="silent";repairs=0;mutedSince=0;
+ if(trackEnded()||wasSilent)await openMic();await hook();L.wanted=true;if(!wd)wd=setInterval(check,700);setHealth("ok");return true}catch(e){setHealth("needtap");throw e}finally{busy=null}})();return busy};
 if(root.document&&document.addEventListener){
- document.addEventListener("visibilitychange",()=>{if(document.hidden||!L.wanted)return;autoTries=0;silentTries=0;if(L.on)check();else if(!restarting)L.restart().catch(()=>{})});
- root.addEventListener&&root.addEventListener("pageshow",()=>{if(L.on){autoTries=0;check()}});
- /* any tap while the mic is broken repairs it: that tap is what iOS needs to let audio run again */
- document.addEventListener("pointerdown",e=>{if(L.wanted&&L.health!=="ok"&&!(e.target&&e.target.id==="micwarn")){autoTries=0;silentTries=0;L.restart().catch(()=>{})}},true)}
+ const back=()=>{if(document.hidden||!L.wanted)return;repairs=0;try{E.ac()}catch(e){}check()};
+ document.addEventListener("visibilitychange",back);root.addEventListener&&root.addEventListener("pageshow",back);
+ /* a tap is what iOS needs to let audio run again: resume and rebuild, never a new permission prompt unless iOS ended the mic and the tap was on the red bar */
+ document.addEventListener("pointerdown",e=>{if(!L.wanted||L.health==="ok"||(e.target&&e.target.id==="micwarn"))return;try{E.ac()}catch(x){}if(!trackEnded()){repairs=0;rebuild().catch(()=>{})}},true)}
 let frameOffset=null;
 function push(d,f){const tn=nowMs();lastData=tn;for(let i=0;i<d.length;i+=16)if(d[i]!==0){lastSound=tn;break}if(frameOffset===null){frameOffset=f-0;writeAbs=f;procAbs=f}
  if(f!==writeAbs){writeAbs=f;if(procAbs<f-bufLen/2)procAbs=f}
@@ -160,6 +171,6 @@ PluckDet.prototype.judge=function(t0,spec){const o=this.o,pd={t0};this.lastInfo=
  return ex>=o.explain&&sus>=o.sustain&&sus<=0.9&&p2.tot<=1.15*p1.tot&&pk>=o.peaky&&(nPk>=2||pure)?info:null};
 L.specOf=specOf;L.PluckDet=PluckDet;L.spec=(n,tEnd)=>{const dec=Math.max(1,Math.round(sr/12000)),end=tEnd==null?writeAbs:Math.min(writeAbs,Math.round(tEnd*sr));return specOf(slice(end-n*dec,n*dec),sr,n)};L.clock=()=>writeAbs/sr;
 L._emit=emit;
-L.ensure=async()=>{if(L.on){if(L.health==="ok")return true;await L.restart();return true}await L.start();return true};
+L.ensure=async()=>{if(L.on&&L.health==="ok"&&!trackEnded())return true;if(L.on||stream)await L.restart();else await L.start();return true};
 root.GLL=L;
 })(window);
