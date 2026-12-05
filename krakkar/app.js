@@ -8,6 +8,17 @@ const KEY="gitarkrakkar1";let S={v:1,stars:{},stickers:[],days:{}};try{const l=J
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const dstr=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"),today=()=>dstr(new Date());
 function streak(){let n=0;const d=new Date();if(!S.days[dstr(d)])d.setDate(d.getDate()-1);while(S.days[dstr(d)]){n++;d.setDate(d.getDate()-1)}return n}
+/* Daily goal, weekly streak and day stickers (as in Yousician: a goal in minutes, a streak counted in weeks so one missed day doesn't break it).
+   Minutes count only while a level is open and the app is in front. A week counts when the child played on at least 3 days. */
+S.mins=S.mins||{};S.dstk=S.dstk||{};
+const goalMin=()=>S.goal||5,minsToday=()=>Math.floor((S.mins[today()]||0)/60),goalMet=()=>(S.mins[today()]||0)>=goalMin()*60;
+const monday=d=>{const x=new Date(d);x.setHours(12,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x};
+const weekDays=w=>{let n=0;const d=new Date(w);for(let i=0;i<7;i++){if(S.days[dstr(d)])n++;d.setDate(d.getDate()+1)}return n};
+function weekStreak(){const w=monday(new Date());let n=weekDays(w)>=3?1:0;w.setDate(w.getDate()-7);while(weekDays(w)>=3){n++;w.setDate(w.getDate()-7)}return n}
+const DAYSTK=["🦒","🐼","🦁","🐸","🐙","🦄","🐝","🦋","🐢","🐬","🦜","🐨","🦔","🐞","🐧","🦩","🐿️","🦖","🐳","🦓"];
+let newDay=false;
+setInterval(()=>{if(document.hidden||document.body.className!=="play")return;const k=today();S.mins[k]=(S.mins[k]||0)+5;S.days[k]=S.days[k]||1;
+ if(goalMet()&&!S.dstk[k]){S.dstk[k]=DAYSTK[Object.keys(S.dstk).length%DAYSTK.length];newDay=true}save()},5000);
 const totalStars=()=>Object.values(S.stars).reduce((a,b)=>a+b,0);
 const open=i=>i===0||S.stars[LEVELS[i-1].id]>0;
 const freqOf=n=>E.OPEN[NOTE[n][0]]*Math.pow(2,NOTE[n][1]/12);
@@ -56,13 +67,16 @@ function confetti(){const c=document.createElement("div");c.className="confetti"
 /* ---------- map ---------- */
 const view=$("#view");let stopLevel=null;
 function home(){stopLevel&&stopLevel();stopLevel=null;document.body.className="map";const sk=streak(),cur=LEVELS.findIndex((l,i)=>open(i)&&!S.stars[l.id]);
- view.innerHTML=`<header class="top"><span class="pill">⭐ ${totalStars()}</span>${sk?`<span class="pill">🔥 ${sk} ${sk===1?"dagur":"dagar"}</span>`:""}<button class="pill btn" id="bk">📒 ${S.stickers.length}</button></header>
- <div class="hero">${PLOKKI}<div class="bubble">${totalStars()?"Hæ aftur! Spilum!":"Hæ! Ég heiti Plokki. Spilum á gítar!"}</div></div>
+ view.innerHTML=`<header class="top"><span class="pill">⭐ ${totalStars()}</span>${(()=>{const ws=weekStreak();return ws?`<span class="pill">🔥 ${ws} ${ws===1?"vika":"vikur"}</span>`:sk?`<span class="pill">🔥 ${sk} ${sk===1?"dagur":"dagar"}</span>`:""})()}<button class="pill btn" id="bk">📒 ${S.stickers.length}</button></header>
+ <div class="hero">${PLOKKI}<div class="bubble">${goalMet()?"Markmiði dagsins náð! 🎯":totalStars()?"Hæ aftur! Spilum!":"Hæ! Ég heiti Plokki. Spilum á gítar!"}</div></div>
+ <div class="goal"><div class="gl"><b>🎯 ${goalMet()?"Búið í dag!":`${minsToday()} af ${goalMin()} mín í dag`}</b>${S.dstk[today()]?`<span class="gs">${S.dstk[today()]}</span>`:""}</div><div class="gbar"><i style="width:${Math.min(100,Math.round(100*(S.mins[today()]||0)/(goalMin()*60)))}%"></i></div>
+ <div class="wk">${(()=>{const d=monday(new Date()),t=today();return["M","Þ","M","F","F","L","S"].map(l=>{const k=dstr(d);d.setDate(d.getDate()+1);return`<span class="${S.days[k]?"on":""} ${k===t?"td":""}">${S.days[k]?(S.dstk[k]||"✓"):l}</span>`}).join("")})()}</div><p class="small">3 dagar í viku halda eldinum logandi 🔥</p></div>
  <div class="path">${LEVELS.map((l,i)=>{const o=open(i),st=S.stars[l.id]||0;return `${l.g?`<h2>${esc(l.g)}</h2>`:""}<button class="node ${o?"":"lock"} ${i===cur?"cur":""} ${st?"done":""}" data-i="${i}" style="--x:${[0,34,0,-34][i%4]}px" ${o?"":"disabled"} aria-label="${esc(l.t)}"><span class="ic">${o?l.ic:"🔒"}</span><span class="nm">${esc(l.t)}</span><span class="stars">${[1,2,3].map(k=>`<i class="${st>=k?"on":""}">★</i>`).join("")}</span></button>`}).join("")}</div>
  <p class="foot"><a href="#foreldrar">Fyrir foreldra</a></p>`;
  view.querySelectorAll(".node").forEach(b=>b.onclick=()=>{location.hash="bord-"+LEVELS[+b.dataset.i].id});$("#bk").onclick=()=>{location.hash="limmidar"};
  const c=view.querySelector(".node.cur");if(c)setTimeout(()=>c.scrollIntoView({block:"center",behavior:"smooth"}),150)}
-function stickers(){document.body.className="map";view.innerHTML=`<header class="top"><button class="pill btn" id="bk">← Kort</button><span class="pill">📒 ${S.stickers.length} / ${LEVELS.length}</span></header><h1 class="ttl">Límmiðabókin mín</h1><div class="book">${LEVELS.map(l=>{const has=S.stickers.includes(l.id);return `<div class="stk ${has?"":"no"}"><span>${has?l.st[0]:"❔"}</span><small>${has?esc(l.st[1]):""}</small></div>`}).join("")}</div>`;$("#bk").onclick=()=>{location.hash=""}}
+function stickers(){document.body.className="map";view.innerHTML=`<header class="top"><button class="pill btn" id="bk">← Kort</button><span class="pill">📒 ${S.stickers.length} / ${LEVELS.length}</span></header><h1 class="ttl">Límmiðabókin mín</h1><div class="book">${LEVELS.map(l=>{const has=S.stickers.includes(l.id);return `<div class="stk ${has?"":"no"}"><span>${has?l.st[0]:"❔"}</span><small>${has?esc(l.st[1]):""}</small></div>`}).join("")}</div>
+ <h2 class="ttl" style="margin-top:18px">Dagsmiðar</h2><p class="small" style="text-align:center">Einn fyrir hvern dag sem markmiðinu er náð.</p><div class="book">${Object.entries(S.dstk).sort().map(([d,e])=>`<div class="stk"><span>${e}</span><small>${esc(d.slice(8)+"."+d.slice(5,7)+".")}</small></div>`).join("")||`<div class="stk no"><span>🎯</span><small>enginn enn</small></div>`}</div>`;$("#bk").onclick=()=>{location.hash=""}}
 
 /* ---------- playing a level ---------- */
 function play(i){const lv=LEVELS[i];if(!lv||!open(i)){location.hash="";return}stopLevel&&stopLevel();document.body.className="play";let un=null,alive=true,timers=[],raf=0;
@@ -75,9 +89,9 @@ function play(i){const lv=LEVELS[i];if(!lv||!open(i)){location.hash="";return}st
  const btn=(t,f,cls)=>{go.textContent=t;go.onclick=f;go.className="big "+(cls||"");go.hidden=!t},altBtn=(t,f)=>{alt.textContent=t||"";alt.onclick=f||null;alt.hidden=!t};
  const good=()=>{ding();const p=view.querySelector(".plokki");p&&(p.classList.remove("hop"),void p.getBoundingClientRect(),p.classList.add("hop"))};
  function finish(stars,note,rp){stopLevel();stopLevel=null;const first=!S.stars[lv.id];S.stars[lv.id]=Math.max(S.stars[lv.id]||0,stars);const newSt=!S.stickers.includes(lv.id);if(newSt)S.stickers.push(lv.id);S.days[today()]=(S.days[today()]||0)+1;save();fanfare();confetti();
-  const nx=LEVELS[i+1],enough=S.days[today()]>=3;
+  const nx=LEVELS[i+1],enough=goalMet(),dayNew=newDay&&S.dstk[today()];newDay=false;
   view.innerHTML=`<div class="win"><div class="winstars">${[1,2,3].map(k=>`<i class="${stars>=k?"on":""}" style="animation-delay:${k*0.25}s">★</i>`).join("")}</div><h1>${stars===3?"Frábært!":stars===2?"Vel gert!":"Flott!"}</h1>${newSt?`<div class="newst"><span>${lv.st[0]}</span><small>Nýr límmiði: ${esc(lv.st[1])}</small></div>`:""}
-  ${PLOKKI}<p class="winmsg">${enough?"Nóg í dag! 🌙 Sjáumst á morgun.":note||""}</p>${rp||""}
+  ${dayNew?`<div class="newst"><span>${dayNew}</span><small>Dagsmiði! Markmiði dagsins náð 🎯</small></div>`:""}${PLOKKI}<p class="winmsg">${enough?"Markmiði dagsins náð! 🌙 Þú mátt spila meira eða halda áfram á morgun.":note||""}</p>${rp||""}
   <div class="cta">${enough||!nx?`<button class="big" id="hm">Kort</button><button class="ghost" id="ag">↻ Aftur</button>${nx?`<button class="ghost" id="nx">Spila meira →</button>`:""}`
    :stars<3?`<button class="big" id="ag">↻ Aftur: náðu ★★★</button><button class="ghost" id="nx">Áfram →</button>`:`<button class="big" id="nx">Áfram →</button><button class="ghost" id="ag">↻ Aftur</button>`}
    <div class="row2">${i>0?`<button class="ghost" id="pv">← Fyrra borð</button>`:""}${enough||!nx?"":`<button class="ghost" id="hm">Kort</button>`}</div></div></div>`;
@@ -116,7 +130,7 @@ function play(i){const lv=LEVELS[i];if(!lv||!open(i)){location.hash="";return}st
    ${h<N?`<p>⚪ ${N-h} ${N-h===1?"steinn":"steinar"} án plokks${mic?" (eða of langt frá taktinum)":""}.</p>`:""}${mic&&o.length>=4&&Math.abs(m)>0.08?`<p>Þú varst oftast aðeins ${m<0?"<b>á undan</b> taktinum. Bíddu eftir smellinum.":"<b>á eftir</b> taktinum. Hlustaðu á smellinn."}</p>`:""}
    <p class="rule">★★★ = 8 af hverjum 10 · ★★ = helmingur</p>${mic?PARENT:`<p class="rule">Enginn hljóðnemi: smellirnir á trommuna voru taldir.</p>`}</div>`};
   btn("Byrja",async()=>{const ok=await startMic();if(!alive)return;const c=E.ac();t0=c.currentTime+0.5+4*dt;for(let b=-4;b<N;b++)click(0.5+(b+4)*dt,b<0||b%4===0);started=true;
-   if(ok){btn("");un=hear(E.OPEN,(i,r)=>tap(r.t0-0.03))}else{say("Smelltu í takt!");btn("🥁",()=>{},"drum");go.onpointerdown=()=>tap(E.now()-0.02)}
+   if(ok){btn("");un=hear(E.OPEN,(i,r)=>tap(r.t0-(S.lat!=null?S.lat:0.03)))}else{say("Smelltu í takt!");btn("🥁",()=>{},"drum");go.onpointerdown=()=>tap(E.now()-0.02)}
    let last=-9;const loop=()=>{if(!alive)return;const j=Math.floor((E.now()-t0)/dt+0.5);if(j!==last){last=j;if(j<0)say(String(j+5));else if(j===0)say("Nú!");stage.querySelectorAll(".stones i").forEach((el,q)=>el.classList.toggle("now",q===j));const p=view.querySelector(".plokki");if(p&&j>=0&&j<N){p.classList.remove("hop");void p.getBoundingClientRect();p.classList.add("hop")}}
     if(E.now()>t0+N*dt+0.3){const h=hits.filter(Boolean).length;finish(h>=N*0.8?3:h>=N*0.5?2:1,`${h} af ${N} í takt`,beatReport(h));return}raf=requestAnimationFrame(loop)};loop()})}
 
@@ -151,7 +165,7 @@ function play(i){const lv=LEVELS[i];if(!lv||!open(i)){location.hash="";return}st
    if(live){btn("");un&&un();un=hear(set.map(freqOf),(j,r)=>{if(!running||k>=N)return;const note=set[j];
      if(wait){if(beat<at[k]-2)return;if(note===tune[k][0])hit(k);else wrongNote();return}
      /* timed: the nearest note still to play, within a generous window for small hands */
-     const b=beat-(E.now()-r.t0)*bpm()/60;let best=-1,bd=9;for(let q=k;q<Math.min(N,k+3);q++){const d=Math.abs(b-at[q]);if(d<bd){bd=d;best=q}}
+     const b=beat-(E.now()-r.t0+(S.lat!=null?S.lat:0))*bpm()/60;let best=-1,bd=9;for(let q=k;q<Math.min(N,k+3);q++){const d=Math.abs(b-at[q]);if(d<bd){bd=d;best=q}}
      if(best>=0&&bd<=0.45&&tune[best][0]===note){for(let q=k;q<best;q++){wrongAt[q]++;markN(q,"so")}hit(best,bd<=0.25?"hit":"late")}else if(bd<=0.45)wrongNote()})}
    else btn("✓ Spilaði",()=>{if(k<N){if(wait||beat>=at[k]-1)hit(k)}});
    raf=requestAnimationFrame(loop)}
@@ -222,10 +236,21 @@ function tunerWidget(el,o){o=o||{};const NAMES=["E","A","D","G","H","E"],NUM=[6,
 /* ---------- parents ---------- */
 function parents(){stopLevel&&stopLevel();document.body.className="map";view.innerHTML=`<header class="top"><button class="pill btn" id="bk">← Kort</button></header><h1 class="ttl">Fyrir foreldra</h1>
  <div class="card"><h2>Stilla gítarinn</h2><p>Leikirnir hlusta á tóninn, svo gítarinn þarf að vera rétt stilltur. Stilltu hann áður en barnið byrjar.</p><div id="tw"></div></div>
+ <div class="card"><h2>Markmið dagsins</h2><p>Mínútur sem barnið spilar á dag. Þegar markmiðinu er náð fær það dagsmiða. Eldurinn 🔥 telur vikur þar sem spilað var 3 daga eða fleiri, svo einn frídagur slekkur ekki á honum.</p><div class="row3">${[5,10,15].map(m=>`<button class="ghost ${goalMin()===m?"on":""}" data-g="${m}">${m} mín</button>`).join("")}</div></div>
+ <div class="card"><h2>Tímastilling</h2><p>Síminn hljómar og heyrir aðeins seint. Þetta mælir seinkunina svo taktleikirnir dæmi rétt. Plokkaðu streng 1 á hverju klikki: 4 klikk til að telja inn, svo 8 til að spila með.</p><p class="small" id="lt">${S.lat!=null?`Mælt: ${Math.round(S.lat*1000)} ms`:"Ekki mælt enn (notar 30 ms)."}</p><button class="ghost" id="cal">Mæla seinkun</button></div>
  <div class="card"><h2>Góð ráð</h2><ul><li>Fimm mínútur á dag er nóg. Appið stingur upp á hléi eftir þrjú borð.</li><li>Sittu hjá barninu fyrstu skiptin og lestu fyrirmælin upphátt.</li><li>Síminn á að liggja nálægt gítarnum, um hálfan metra frá.</li><li>Tölurnar á myndinni: strengur 6 er þykkastur, strengur 1 þynnstur. Talan í punktinum er bæði band og fingur.</li><li>Ef hljóðneminn virkar ekki birtist hnappurinn „Búið“ og barnið ýtir sjálft þegar það hefur spilað.</li></ul></div>
  <div class="card"><h2>Byrja upp á nýtt</h2><p>Eyðir stjörnum og límmiðum á þessu tæki.</p><button class="ghost" id="rs">Eyða öllu</button></div>`;
  $("#bk").onclick=()=>{location.hash=""};const st=tunerWidget($("#tw"));stopLevel=st;
- $("#rs").onclick=()=>{const b=$("#rs");if(b.dataset.sure){S={v:1,stars:{},stickers:[],days:{}};save();location.hash=""}else{b.dataset.sure=1;b.textContent="Ertu viss? Ýttu aftur"}}}
+ view.querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>{S.goal=+b.dataset.g;save();parents()});
+ $("#cal").onclick=async()=>{const lt=$("#lt"),cb=$("#cal");if(!(await startMic())){lt.textContent="Hljóðneminn er ekki í boði hér.";return}cb.disabled=true;
+  const c=E.ac(),dt=0.75,t0=c.currentTime+1,got=[];for(let b=0;b<12;b++)click(t0-c.currentTime+b*dt,b<4);
+  const off=hear(E.OPEN,(i,r)=>got.push(r.t0));const tk=setInterval(()=>{const b=Math.floor((E.now()-t0)/dt);lt.textContent=b<0?"Tilbúin…":b<4?`Telja inn: ${b+1}`:b<12?`Plokka! ${b-3} af 8`:"Reikna…"},80);
+  await new Promise(r=>setTimeout(r,(t0-c.currentTime+12*dt+1)*1000));clearInterval(tk);off();cb.disabled=false;
+  const offs=[];for(let b=4;b<12;b++){const ct=t0+b*dt;let bd=null;got.forEach(t=>{const d=t-ct;if(d>-0.25&&d<0.5&&(bd==null||Math.abs(d)<Math.abs(bd)))bd=d});if(bd!=null)offs.push(bd)}
+  const so=offs.sort((a,b)=>a-b),n=so.length,m=so[n>>1],iqr=n?so[Math.floor(n*0.75)]-so[Math.floor(n*0.25)]:9;
+  if(n>=5&&iqr<=0.08&&m>-0.05&&m<0.4){S.lat=Math.max(0,m);save();lt.textContent=`Mælt: ${Math.round(S.lat*1000)} ms ✓ Taktleikirnir nota þetta núna.`}
+  else lt.textContent=n<5?`Heyrði bara ${n} af 8. Færðu símann nær og reyndu aftur.`:"Plokkin dreifðust of mikið til að mæla. Reyndu aftur, rólega á hverju klikki."};
+ $("#rs").onclick=()=>{const b=$("#rs");if(b.dataset.sure){S={v:1,stars:{},stickers:[],days:{},mins:{},dstk:{}};save();location.hash=""}else{b.dataset.sure=1;b.textContent="Ertu viss? Ýttu aftur"}}}
 
 function route(){const h=decodeURIComponent(location.hash.slice(1));scrollTo(0,0);if(h.startsWith("bord-"))play(LEVELS.findIndex(l=>l.id===h.slice(5)));else if(h==="limmidar")stickers();else if(h==="foreldrar")parents();else home()}
 addEventListener("hashchange",route);route();
