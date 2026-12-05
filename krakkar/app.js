@@ -1,6 +1,11 @@
 /* Gítarævintýrið: a first guitar game for a six-year-old. Icelandic, few words, lots of pictures.
    The mic listens for single plucked notes (same pitch tracker as the grown-up tuner). Without a mic every step has a "Búið" button. */
 (()=>{
+/* The phone can hold an old copy of one file and a new copy of another for a few minutes after an update (it happened on 5 Dec:
+   new levels with an old app.js, and the first lesson did nothing). If the pieces don't match, reload once to fetch them all fresh. */
+const NEED=12;if(!window.GKLearn||!window.GK||window.GK.V!==NEED){let tried=false;try{tried=sessionStorage.getItem("gkfix")==String(NEED);sessionStorage.setItem("gkfix",String(NEED))}catch(e){}
+ if(!tried){location.replace(location.pathname+"?u="+Date.now()+location.hash);return}
+ document.getElementById("view").innerHTML='<div style="padding:24px;text-align:center;font-weight:800"><p>Appið er að uppfæra sig. Lokaðu því alveg og opnaðu aftur eftir smástund.</p><button onclick="location.reload()" style="min-height:60px;padding:0 24px;border-radius:18px;background:#ff6b2c;color:#fff;font:inherit">↻ Reyna aftur</button></div>';return}
 const E=window.GLE,L=window.GLL,{STR,NOTE,IS,TUNES,LEVELS,T}=window.GK,$=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const median=a=>{const s=[...a].sort((x,y)=>x-y);return s.length?s[s.length>>1]:0};
@@ -235,7 +240,7 @@ function play(i){const lv=LEVELS[i];if(!lv||!open(i)){location.hash="";return}st
   intro()}
 
  const P={stage,say,btn,altBtn,prog,good,after,finish,alive:()=>alive,setUn:f=>{un&&un();un=f||null}};
- if(lv.kind==="lesson")LRN.lesson(lv,P);else if(lv.kind==="tuner")LRN.tuner(P);else if(lv.kind==="any")anyGame();else if(lv.kind==="strings")stringGame();else if(lv.kind==="beat")beatGame();else if(lv.kind==="notes")noteGame(T(lv.seq),false);else if(lv.kind==="jam")jamGame();else laneGame(TUNES[lv.tune])}
+ if(lv.kind==="lesson")LRN.lesson(lv,P);else if(lv.kind==="tuner")LRN.tuner(P);else if(lv.kind==="any")anyGame();else if(lv.kind==="strings")stringGame();else if(lv.kind==="beat")beatGame();else if(lv.kind==="notes")noteGame(T(lv.seq),false);else if(lv.kind==="jam")jamGame();else if(TUNES[lv.tune])laneGame(TUNES[lv.tune]);else{say("Þetta borð vantar. Farðu á kortið og reyndu aftur.");btn("Kort",()=>{location.hash=""})}}
 
 /* ---------- tuner (for the parent) ---------- */
 function tunerWidget(el,o){o=o||{};const NAMES=["E","A","D","G","H","E"],NUM=[6,5,4,3,2,1],FULL=["djúpa E","A","D","G","H","háa E"],OPEN=E.OPEN;

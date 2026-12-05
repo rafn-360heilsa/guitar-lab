@@ -46,5 +46,6 @@ const LEVELS=[
  {g:"Frjálst",id:"jam",t:"Frjálst spil",ic:"🎉",kind:"jam",free:true,st:["🦄","einhyrningur"]},
  /* not on the path: opened from the card at the top of the map */
  {id:"stilla",t:"Stilla gítarinn",ic:"🎚️",kind:"tuner",hide:true,st:["🦜","páfagaukur"]}];
-root.GK={STR,NOTE,IS,TUNES,LEVELS,T};
+/* V must match NEED in app.js: bump both together whenever data.js, learn.js and app.js change in a way that needs each other */
+root.GK={STR,NOTE,IS,TUNES,LEVELS,T,V:12};
 })(window);
