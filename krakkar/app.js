@@ -13,7 +13,8 @@ const open=i=>i===0||S.stars[LEVELS[i-1].id]>0;
 const freqOf=n=>E.OPEN[NOTE[n][0]]*Math.pow(2,NOTE[n][1]/12);
 
 /* ---------- sound ---------- */
-let deafUntil=0;const deaf=s=>{deafUntil=Math.max(deafUntil,E.now()+s)};
+/* the app's own sounds come back through the mic: attacks that fall inside these windows are ignored */
+let deafs=[];const deaf=s=>{const n=E.now();deafs.push([n-0.05,n+s+0.12]);if(deafs.length>6)deafs.shift()},deafAt=t=>deafs.some(d=>t>=d[0]&&t<=d[1]);
 function beep(f,t0,dur,vol,type){const c=E.ac(),o=c.createOscillator(),g=c.createGain(),t=c.currentTime+(t0||0);o.type=type||"sine";o.frequency.value=f;g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(vol||0.2,t+0.008);g.gain.exponentialRampToValueAtTime(0.0008,t+dur);o.connect(g).connect(c.destination);o.start(t);o.stop(t+dur+0.03)}
 const ding=()=>{beep(1568,0,0.12,0.16);beep(2093,0.09,0.2,0.16);deaf(0.32)};
 const oops=()=>{beep(233,0,0.16,0.1,"triangle");beep(196,0.12,0.2,0.1,"triangle");deaf(0.4)};
@@ -25,21 +26,12 @@ const click=(t0,acc)=>beep(1900,t0,0.035,acc?0.32:0.22);
 let mic=false,noMic=!(L&&L.supported&&L.supported());
 async function startMic(){E.ac();if(mic)return true;if(noMic)return false;try{await L.start();L.soft=true;mic=true;return true}catch(e){noMic=true;return false}}
 const micReady=startMic;
-/* Which note was just plucked? Other strings are usually still ringing, so instead of asking "what pitch do I hear" the
-   game asks "which of the notes I expect just GAINED energy": it compares the spectrum from just before the pluck with
-   the spectrum just after, at the harmonics of each candidate note. cands: frequencies; onPluck(index). */
-function hear(cands,onPluck){const H=[],O={n:2048,tol:0.02};let pend=0,lastTrig=-9,alive=true;
- const trig=()=>{const now=E.now();if(now<deafUntil||pend||now-lastTrig<0.16)return;lastTrig=now;pend=now};
- const un=[L.on_("onset",trig),L.on_("weak",trig)];
- const iv=setInterval(()=>{if(!alive)return;const p=L.probe(cands,O);if(!p)return;const now=E.now();H.push({t:now,p});if(H.length>30)H.shift();
-  if(!pend){const old=H[H.length-4];if(old&&now>=deafUntil&&p.tot>old.p.tot*1.8&&p.tot>2&&now-lastTrig>0.25){lastTrig=now;pend=now-0.05}return}
-  if(now-pend<0.15)return;const t0=pend;pend=0;let pre=null;for(let i=H.length-1;i>=0;i--)if(H[i].t<=t0-0.1){pre=H[i].p;break}if(!pre)pre={eh:cands.map(()=>[0,0,0,0]),tot:0};
-  const G=cands.map((_,i)=>{const d=p.eh[i].map((v,h)=>Math.max(0,v-pre.eh[i][h])),g=d[0]+d[1]+d[2]+d[3];return g>=0.04*p.tot&&g>=1&&d.filter(v=>v>0.02*g).length>=2?g:0});
-  let best=-1;G.forEach((g,i)=>{if(g>0&&(best<0||g>G[best]))best=i});
-  /* a thick string also lights up the note one or two octaves (or a twelfth) above it: prefer the lower note when it explains the sound too */
-  if(best>=0)cands.forEach((f,j)=>{const r=cands[best]/f;if(j!==best&&G[j]>=0.5*G[best]&&[2,3,4].some(m=>Math.abs(r/m-1)<0.02))best=j});
-  if(best>=0)onPluck(best)},40);
- return()=>{alive=false;clearInterval(iv);un.forEach(f=>f())}}
+/* Which note was just plucked? The checking lives in live.js (PluckDet): the note's harmonics must jump at the attack,
+   explain most of the new sound, still be there a third of a second later, and be thin steady lines.
+   Talking, bumps, music and background noise fail that. cands: frequencies; onPluck(index, info). */
+function hear(cands,onPluck){const pd=new L.PluckDet(cands);const un=[L.on_("onset",o=>pd.trigger(o.t)),L.on_("weak",o=>pd.trigger(o.t))];
+ const iv=setInterval(()=>{if(!L.on)return;let rs=[];try{rs=pd.tick(L.clock(),L.spec)}catch(e){return}rs.forEach(r=>{if(!deafAt(r.t0))onPluck(r.i,r)})},40);
+ return()=>{clearInterval(iv);un.forEach(f=>f())}}
 
 /* ---------- pictures ---------- */
 const PLOKKI=`<svg viewBox="0 0 120 130" class="plokki" aria-hidden="true"><ellipse cx="60" cy="122" rx="30" ry="5" fill="#0002"/><path d="M38 118l-8 6h14zM78 118l-6 6h16z" fill="#ff8a1f"/><ellipse cx="60" cy="78" rx="34" ry="42" fill="#1d1d2b"/><ellipse cx="60" cy="88" rx="22" ry="30" fill="#fff"/><circle cx="60" cy="38" r="26" fill="#1d1d2b"/><ellipse cx="50" cy="40" rx="13" ry="15" fill="#fff"/><ellipse cx="72" cy="40" rx="11" ry="14" fill="#fff"/><circle cx="52" cy="38" r="4.5" fill="#1d1d2b"/><circle cx="70" cy="38" r="4" fill="#1d1d2b"/><circle cx="53.5" cy="36.5" r="1.5" fill="#fff"/><circle cx="71.2" cy="36.8" r="1.3" fill="#fff"/><path d="M54 50q24 -9 38 6q-15 15 -38 7z" fill="#ff6b2c"/><path d="M54 50q7 -3 13 -3l-1 18q-7 0 -12 -2z" fill="#35507a"/><path d="M68 47q4 8 -1 18" stroke="#ffd43b" stroke-width="3.5" fill="none"/><path d="M78 48q4 7 0 14" stroke="#c2410c" stroke-width="2.5" fill="none"/><path d="M26 70q-12 14 -4 30q8 -8 10 -22z" fill="#1d1d2b" class="wing"/><path d="M94 70q12 14 4 30q-8 -8 -10 -22z" fill="#1d1d2b"/></svg>`;
@@ -102,7 +94,7 @@ function play(i){const lv=LEVELS[i];if(!lv||!open(i)){location.hash="";return}st
   stage.innerHTML=neckSVG({lit:[si]})+stones();say(lv.say);prog(0,N);
   const tap=t=>{if(!started)return;const j=Math.round((t-t0)/dt);if(j<0||j>=N||hits[j])return;if(Math.abs(t-(t0+j*dt))>Math.min(0.2,dt*0.34))return;hits[j]=true;const el=stage.querySelector(`[data-b="${j}"]`);el&&el.classList.add("hit");wiggle(stage,si);prog(hits.filter(Boolean).length,N)};
   btn("Byrja",async()=>{const ok=await startMic();if(!alive)return;const c=E.ac();t0=c.currentTime+0.5+4*dt;for(let b=-4;b<N;b++)click(0.5+(b+4)*dt,b<0||b%4===0);started=true;
-   if(ok){btn("");un=(()=>{const f=o=>tap(o.t-(L.lat||0.03)),a=L.on_("onset",f),b=L.on_("weak",f);return()=>{a();b()}})()}else{say("Smelltu í takt!");btn("🥁",()=>{},"drum");go.onpointerdown=()=>tap(E.now()-0.02)}
+   if(ok){btn("");un=hear(E.OPEN,(i,r)=>tap(r.t0-0.03))}else{say("Smelltu í takt!");btn("🥁",()=>{},"drum");go.onpointerdown=()=>tap(E.now()-0.02)}
    let last=-9;const loop=()=>{if(!alive)return;const j=Math.floor((E.now()-t0)/dt+0.5);if(j!==last){last=j;if(j<0)say(String(j+5));else if(j===0)say("Nú!");stage.querySelectorAll(".stones i").forEach((el,q)=>el.classList.toggle("now",q===j));const p=view.querySelector(".plokki");if(p&&j>=0&&j<N){p.classList.remove("hop");void p.getBoundingClientRect();p.classList.add("hop")}}
     if(E.now()>t0+N*dt+0.3){const h=hits.filter(Boolean).length;finish(h>=N*0.8?3:h>=N*0.5?2:1,`${h} af ${N} í takt`);return}raf=requestAnimationFrame(loop)};loop()})}
 

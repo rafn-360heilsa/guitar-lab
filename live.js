@@ -91,6 +91,44 @@ L.probe=(f0s,o)=>{o=o||{};const dec=Math.max(1,Math.round(sr/12000)),n=o.n||4096
  /* eh: energy at each of the first four harmonics of every f0 (so a caller can tell which note gained energy, even while other strings ring) */
  const eh=f0s.map(f0=>{const a=[0,0,0,0];for(let h=1;h<=4;h++){const f=f0*h,k=Math.round(f/hz),w=o.tol?Math.max(1,Math.round(f*o.tol/hz)):Math.max(1,Math.ceil(f*0.015/hz));if(k+w<hi)for(let q=k-w;q<=k+w;q++)a[h-1]+=P(q)}return a});
  return{tot,e:eh.map(a=>a[0]+a[1]+a[2]+a[3]),eh,t:writeAbs/sr}};
+/* ---------- single plucked notes (used by the kids' games) ----------
+   "Which of the notes I expect was just plucked?" A candidate has to pass three checks, so that talking, bumps and
+   background noise are not taken for a note:
+   1. its harmonics gained energy at the moment of the attack (works while other strings ring);
+   2. about a third of a second later those harmonics are still there (a knock or a consonant is gone by then);
+   3. they are thin, steady spectral lines (a string holds its pitch; a voice wobbles and noise is spread out). */
+function specOf(raw,srIn,n){const dec=Math.max(1,Math.round(srIn/12000)),fs=srIn/dec,re=new Float32Array(n),im=new Float32Array(n),o=raw.length-n*dec;
+ for(let i=0;i<n;i++){let v=0;for(let j=0;j<dec;j++)v+=raw[o+i*dec+j];re[i]=v/dec*(0.5-0.5*Math.cos(2*Math.PI*i/(n-1)))}fftIn(re,im);
+ const P=new Float32Array(n>>1);for(let k=0;k<P.length;k++)P[k]=re[k]*re[k]+im[k]*im[k];return{P,hz:fs/n,dec}}
+function PluckDet(cands,o){this.c=cands;this.o=Object.assign({minGain:12,gainShare:0.04,sustain:0.12,peaky:0.85,explain:0.66},o||{});this.H=[];this.q=[];this.last=-9}
+/* t: time of the attack on the audio clock */
+PluckDet.prototype.trigger=function(t){if(t-this.last<0.16)return;this.last=t;this.q.push(t)};
+PluckDet.prototype.feat=function(sp){const {P,hz}=sp,hi=Math.min(P.length-3,Math.floor(3500/hz)),lo=Math.floor(70/hz);let tot=0;for(let k=lo;k<hi;k++)tot+=P[k];
+ const eh=this.c.map(f0=>{const a=[0,0,0,0];for(let h=1;h<=4;h++){const f=f0*h,k=Math.round(f/hz),w=Math.max(1,Math.round(f*0.02/hz));if(k+w<hi)for(let q=k-w;q<=k+w;q++)a[h-1]+=P[q]}return a});return{tot,eh,P,lo,hi}};
+/* Call about every 40 ms with the audio-clock time of the newest sample. spec(n,tEnd) returns specOf() of the n-point frame ending at tEnd.
+   Every measurement is taken at a fixed offset from the attack, so a busy phone that calls this late still gets the same answer. Returns a list of confirmed notes (usually none or one). */
+PluckDet.prototype.tick=function(t,spec){const H=this.H;H.push({t,tot:this.feat(spec(2048,t)).tot});if(H.length>12)H.shift();
+ const old=H[H.length-4];if(old&&t-old.t<0.3&&H[H.length-1].tot>old.tot*1.8&&t-this.last>0.25){this.last=t-0.07;this.q.push(t-0.07)}
+ const out=[];while(this.q.length&&t>=this.q[0]+0.35){const r=this.judge(this.q.shift(),spec);if(r)out.push(r)}return out};
+PluckDet.prototype.judge=function(t0,spec){const o=this.o,pd={t0};this.lastInfo=null;
+ const pre=this.feat(spec(2048,pd.t0-0.04)),p1=this.feat(spec(2048,pd.t0+0.17)),p2=this.feat(spec(2048,pd.t0+0.34));
+ /* 1. which candidate gained energy at the attack? */
+ const G=this.c.map((_,i)=>{const d=p1.eh[i].map((v,h)=>Math.max(0,v-pre.eh[i][h])),g=d[0]+d[1]+d[2]+d[3];return g>=o.gainShare*p1.tot&&g>=o.minGain&&d[0]+d[1]>=0.1*g?g:0});
+ let best=-1;G.forEach((g,i)=>{if(g>0&&(best<0||g>G[best]))best=i});
+ /* a thick string also lights up the note an octave or a twelfth above it: prefer the lower note when it explains the sound too */
+ if(best>=0)this.c.forEach((f,j)=>{const r=this.c[best]/f;if(j!==best&&G[j]>=0.5*G[best]&&[2,3,4].some(m=>Math.abs(r/m-1)<0.02))best=j});
+ if(best<0)return null;
+ /* all the energy that appeared with this attack: one plucked note explains most of it, a band or a TV does not */
+ let tg=0;for(let k=p1.lo;k<p1.hi;k++){const dl=p1.P[k]-pre.P[k];if(dl>0)tg+=dl}const ex=tg>0?G[best]/tg:0;
+ /* 2. still there a moment later, and fading rather than swelling */
+ const e1=p1.eh[best].reduce((a,b)=>a+b,0),e2=p2.eh[best].reduce((a,b)=>a+b,0),sus=e2/(e1||1);
+ /* 3. thin steady lines */
+ const hiS=spec(4096,pd.t0+0.34),P=hiS.P,hz=hiS.hz,f0=this.c[best];let line=0,nb=0,nPk=0,top=0;
+ for(let h=1;h<=4;h++){const f=f0*h,k=Math.round(f/hz),w=Math.max(1,Math.round(f*0.02/hz));if(k+w+9>=P.length)continue;let kp=k;for(let q=k-w;q<=k+w;q++)if(P[q]>P[kp])kp=q;
+  let l=0,n=0;for(let q=kp-8;q<=kp+8;q++){n+=P[q];if(Math.abs(q-kp)<=1)l+=P[q]}line+=l;nb+=n;top=Math.max(top,l);if(n>0&&l/n>=o.peaky)nPk++}
+ const pk=nb>0?line/nb:0,pure=line>0&&top/line>=0.85&&pk>=0.92,info={i:best,g:G[best],sus,pk,nPk,ex,t0:pd.t0};this.lastInfo=info;
+ return ex>=o.explain&&sus>=o.sustain&&sus<=0.9&&p2.tot<=1.15*p1.tot&&pk>=o.peaky&&(nPk>=2||pure)?info:null};
+L.specOf=specOf;L.PluckDet=PluckDet;L.spec=(n,tEnd)=>{const dec=Math.max(1,Math.round(sr/12000)),end=tEnd==null?writeAbs:Math.min(writeAbs,Math.round(tEnd*sr));return specOf(slice(end-n*dec,n*dec),sr,n)};L.clock=()=>writeAbs/sr;
 L._emit=emit;
 L.ensure=async()=>{if(L.on)return true;await L.start();return true};
 root.GLL=L;
