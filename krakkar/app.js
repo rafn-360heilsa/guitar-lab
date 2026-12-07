@@ -59,7 +59,8 @@ const micReady=startMic;
 /* Which note was just plucked? The checking lives in live.js (PluckDet): the note's harmonics must jump at the attack,
    explain most of the new sound, still be there a third of a second later, and be thin steady lines.
    Talking, bumps, music and background noise fail that. cands: frequencies; onPluck(index, info). */
-function hear(cands,onPluck){const pd=new L.PluckDet(cands);const un=[L.on_("onset",o=>pd.trigger(o.t)),L.on_("weak",o=>pd.trigger(o.t))];
+function hear(cands,onPluck){const pd=new L.PluckDet(cands);/* flux-only "weak" events (soft strums inside a ringing chord, for the grown-up songs) are left out: tested on the nylon notes, they made quiet thumb plucks worse */
+ const un=[L.on_("onset",o=>pd.trigger(o.t)),L.on_("weak",o=>{if(!o.flux)pd.trigger(o.t)})];
  const iv=setInterval(()=>{if(!L.on)return;let rs=[];try{rs=pd.tick(L.clock(),L.spec)}catch(e){return}rs.forEach(r=>{if(!deafAt(r.t0))onPluck(r.i,r)})},40);
  return()=>{clearInterval(iv);un.forEach(f=>f())}}
 

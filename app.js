@@ -124,54 +124,70 @@ const micCapable=()=>!!(L&&L.supported())&&!noMic;
 async function micReady(opt){opt=opt||{};if(!micCapable())return false;try{await L.ensure()}catch(e){noMic=true;toast(`I can't use the microphone here, so attempts will ask you to rate yourself.${CFG.site&&!location.href.startsWith(CFG.site)?` For live listening open <a href="${CFG.site}" target="_blank" rel="noopener">the live site</a>.`:" Allow microphone access for this site in your browser settings, then reload."}`);micBtn();return false}
  if(!opt.noSetup&&(S.lat==null||!S.strumLev||!S.calib||S.calib.v!==CALV)){const ok=await micSetup();if(!ok){micBtn();return false}}
  L.lat=S.lat==null?0.03:S.lat;L.strum=S.strumLev||0;micBtn();return true}
-/* Calibration: tunes listening to this guitar, this phone and this room. Three steps, about 40 seconds, redo any time in More.
-   1 the room: stay quiet while the speaker-to-mic delay is timed and the room's noise floor is read.
-   2 the guitar: 4 normal strums set the strum level, then 4 soft up-strums make sure soft strums still count as strums.
-   3 timing: strum along to 8 clicks. Where his strums land is the delay we take off, so "on time" means on time with what he hears.
+/* Calibration ("sound check"): tunes listening to this guitar, this phone and this room.
+   Rafn (7 Dec): the old one was "way too fast to register even the instructions": every step started by itself the moment it appeared.
+   Now NOTHING listens or plays until he taps "I'm ready" on a step, each step shows what it heard live ("2 of 4"), says what it found
+   before moving on, and every step can be redone. Steps:
+   1 the room: 4 seconds of quiet (noise floor) + a few ticks from the speaker (speaker-to-mic delay);
+   2 the guitar: 4 normal strums (strum level), then 4 soft up-strums (so soft strums still count);
+   3 timing: after a 4-click count-in, one strum on each of 8 clicks: the delay that makes "on time" mean on time with what he hears.
    The delay keeps fine-tuning itself from his playing afterwards (tuneLat). */
-const CALV=2;
-function micSetup(){return new Promise(res=>{stopAll();const o=document.createElement("div");o.className="overlay";o.innerHTML=`<div class="card ov"><div class="row" style="gap:10px"><span class="cov" style="background:var(--hotbg);color:var(--hot);width:44px;height:44px">${IC("mic")}</span><span class="kick">Setting up the mic · 40 seconds</span></div><h2 data-t style="margin-top:12px">Step 1 of 3: the room</h2><p data-p style="margin:0 0 14px;color:var(--ink2)">Stay quiet. I'm measuring the room and your phone's delay. You'll hear a few ticks.</p>
- <div class="lvl"><i data-ml></i><em data-gm></em></div><div class="dots4" data-d style="margin:16px 0"></div><div class="small" data-m></div><div class="row" style="justify-content:space-between;margin-top:8px"><button data-x>Cancel</button><button class="pri" data-r style="display:none">Try again</button></div></div>`;document.body.appendChild(o);
+const CALV=3;
+function micSetup(){return new Promise(res=>{stopAll();const o=document.createElement("div");o.className="overlay";o.innerHTML=`<div class="card ov"><div class="row" style="gap:10px"><span class="cov" style="background:var(--hotbg);color:var(--hot);width:44px;height:44px">${IC("mic")}</span><span class="kick" data-k>Sound check · about a minute</span></div><h2 data-t style="margin-top:12px"></h2><p data-p style="margin:0 0 14px;color:var(--ink2);font-size:17px;line-height:1.45"></p>
+ <div class="lvl"><i data-ml></i><em data-gm></em></div><div class="dots4" data-d style="margin:16px 0"></div><div data-m style="text-align:center;min-height:24px"></div><div class="row" style="justify-content:space-between;margin-top:12px;gap:8px"><button data-x>Cancel</button><span class="row" style="gap:8px"><button data-b style="display:none">Redo</button><button class="pri" data-r>Start</button></span></div></div>`;document.body.appendChild(o);
  const q=k=>o.querySelector(k);let lv=0,gate=0,raf=0,alive=true,un=[];const paint=()=>{if(!alive)return;q("[data-ml]").style.width=Math.min(100,Math.sqrt(lv)*140)+"%";q("[data-gm]").style.left=Math.min(100,Math.sqrt(gate)*140)+"%";lv*=0.92;raf=requestAnimationFrame(paint)};
  un.push(L.on_("level",v=>{lv=Math.max(lv,v.lev);gate=v.gate}));paint();
  const close=ok=>{alive=false;cancelAnimationFrame(raf);un.forEach(f=>f());L.cal=false;o.remove();res(ok)};q("[data-x]").onclick=()=>close(false);
- const R={};
- const head=(t,p)=>{q("[data-t]").textContent=t;q("[data-p]").textContent=p;q("[data-m]").innerHTML="";q("[data-r]").style.display="none";q("[data-d]").innerHTML=""};
+ const R={},sleep=ms=>new Promise(r=>setTimeout(r,ms));
+ const head=(k,t,p)=>{q("[data-k]").textContent=k;q("[data-t]").textContent=t;q("[data-p]").innerHTML=p;q("[data-m]").innerHTML="";q("[data-d]").innerHTML=""};
  const dots=(n,of)=>{q("[data-d]").innerHTML=[...Array(of)].map((_,i)=>`<i class="${i<n?"on":""}"></i>`).join("")};
- const retry=(msg,fn)=>{q("[data-m]").innerHTML=msg;const r=q("[data-r]");r.style.display="";r.textContent="Try again";r.onclick=fn};
- /* wait for n strums (sensitive gate), or give up after secs */
- const collect=(n,secs)=>new Promise(ok=>{const got=[];let f=false;L.cal=true;dots(0,n);
+ const msg=h=>{q("[data-m]").innerHTML=h};
+ /* the buttons: wait for a tap on the main one (label), optionally offer Redo */
+ const tap=(label,redo)=>new Promise(ok=>{const r=q("[data-r]"),b=q("[data-b]");r.style.display="";r.disabled=false;r.textContent=label;r.onclick=()=>{r.onclick=null;b.style.display="none";ok("go")};
+  if(redo){b.style.display="";b.onclick=()=>{b.onclick=null;b.style.display="none";ok("redo")}}else b.style.display="none"});
+ const busy=label=>{const r=q("[data-r]");r.disabled=true;r.textContent=label;q("[data-b]").style.display="none"};
+ const count=async()=>{for(const n of [3,2,1]){if(!alive)return;msg(`<b style="font:800 44px var(--hd);color:var(--hot)">${n}</b>`);await sleep(700)}msg("")};
+ /* wait for n strums. Counted strums are at least 0.4 s apart (one strum that buzzes or echoes is still one strum). Gives up after secs. */
+ const collect=(n,secs)=>new Promise(ok=>{const got=[];let f=false;L.cal=true;dots(0,n);msg(`<b>Now</b> · heard 0 of ${n}`);
   const fin=()=>{if(f)return;f=true;clearTimeout(to);u();L.cal=false;setTimeout(()=>ok(got),300)};
-  const u=L.on_("onset",e=>{if(got.length>=n)return;got.push(e);dots(got.length,n);if(got.length===n)fin()});const to=setTimeout(fin,secs*1000);un.push(()=>{if(!f){f=true;clearTimeout(to);u()}})});
- async function guitar(){if(!alive)return;head("Step 2 of 3: your guitar","Strum any chord 4 times at normal volume, a second apart. Keep the phone where it stays while you practise.");
-  const a=await collect(4,20);if(!alive)return;
-  if(a.length<4){retry(`<span class="bad">I only heard ${a.length} of 4 strums.</span> Move the phone closer (about 50 cm from the sound hole) and try again.`,guitar);return}
-  R.strum=median(a.map(g=>g.lev));R.hf=median(a.map(g=>g.hf||0));soft()}
- async function soft(){if(!alive)return;head("Step 2 of 3: soft strums","Now 4 soft up-strums on the thin strings.");
-  const a=await collect(4,20);if(!alive)return;R.soft=a.length>=3?median(a.map(g=>g.lev)):null;R.softN=a.length;timing()}
- async function timing(){if(!alive)return;head("Step 3 of 3: timing","Mute the strings. After 4 clicks, strum once on each of the next 8.");
-  const c=E.ac(),dt=0.75,t0=c.currentTime+1.2,got=[];
+  const u=L.on_("onset",e=>{if(got.length>=n||(got.length&&e.t-got[got.length-1].t<0.4))return;got.push(e);dots(got.length,n);msg(`heard ${got.length} of ${n}`);if(got.length===n)fin()});const to=setTimeout(fin,secs*1000);un.push(()=>{if(!f){f=true;clearTimeout(to);u()}})});
+ async function room(){head("Step 1 of 3","The room","Put the phone where it will sit while you play, about half a metre from the guitar. When you tap <b>I'm ready</b>, keep the guitar still and stay quiet for about 5 seconds. You'll hear a few ticks.");
+  if(!alive||await tap("I'm ready")!=="go")return;busy("Listening…");msg("Stay quiet…");const r=await L.calibrate();if(!alive)return;R.latLoop=r.lat;R.loopOk=r.ok;R.amb=L.ambient?L.ambient():0;
+  const a=R.amb,txt=a<0.005?"Quiet room ✓":a<0.0125?"Some background noise. Soft strums may be missed; a quieter spot helps.":"Noisy room. Only clear strums will count here.";
+  msg(`<span class="${a<0.0125?"":"bad"}">${txt}</span>`);if(!alive)return;if(await tap("Next",true)==="redo")return room();guitar()}
+ async function guitar(){head("Step 2 of 3","Normal strums","Hold any chord. After you tap <b>I'm ready</b> and the count of 3, strum <b>4 times</b> at your normal volume, about a second apart.");
+  if(!alive||await tap("I'm ready")!=="go")return;busy("Listening…");await count();const a=await collect(4,20);if(!alive)return;
+  if(a.length<4){msg(`<span class="bad">I heard ${a.length} of 4 strums.</span> Move the phone closer to the sound hole and try again.`);await tap("Try again");return guitar()}
+  R.strum=median(a.map(g=>g.lev));R.hf=median(a.map(g=>g.hf||0));msg(R.hf<10?`<span class="bad">Heard all 4, but faint.</span> Closer to the sound hole is better.`:"Heard all 4 ✓");if(await tap("Next",true)==="redo")return guitar();soft()}
+ async function soft(){head("Step 2 of 3","Soft strums","Now <b>4 soft up-strums</b> on the thin strings, like the quiet ups in a strum pattern. Tap <b>I'm ready</b> first.");
+  if(!alive||await tap("I'm ready")!=="go")return;busy("Listening…");await count();const a=await collect(4,20);if(!alive)return;R.soft=a.length>=3?median(a.map(g=>g.lev)):null;R.softN=a.length;
+  msg(a.length>=3?`Heard ${a.length} of 4 ✓`:`<span class="bad">Heard ${a.length} of 4.</span> That's OK: soft strums are also found inside the song, where I know when they should come.`);if(await tap("Next",true)==="redo")return soft();timing()}
+ async function timing(){head("Step 3 of 3","Timing","Rest your fretting hand on the strings so they don't ring. You'll hear <b>4 count-in clicks</b>, then <b>8 more</b>. Strum once on each of the 8, right with the click.");
+  if(!alive||await tap("I'm ready")!=="go")return;busy("Playing…");
+  const c=E.ac(),dt=0.75,t0=c.currentTime+0.8,got=[];
   for(let b=0;b<12;b++){const t=t0+b*dt,os=c.createOscillator(),g=c.createGain();os.frequency.value=1900;g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(b<4||b%4===0?0.4:0.28,t+0.004);g.gain.exponentialRampToValueAtTime(0.0008,t+0.05);os.connect(g).connect(c.destination);os.start(t);os.stop(t+0.07)}
-  const u=L.on_("onset",e=>got.push(e.t)),u2=L.on_("weak",e=>got.push(e.t));un.push(u,u2);
-  const tk=setInterval(()=>{if(!alive)return clearInterval(tk);const b=Math.floor((E.now()-t0)/dt);if(b>=0&&b<12)dots(Math.max(0,b-3),8);if(b<4&&b>=0)q("[data-m]").innerHTML=`<b style="font-size:28px">${b+1}</b>`;else if(b>=4)q("[data-m]").innerHTML=""},60);
-  await new Promise(r=>setTimeout(r,(t0-c.currentTime+12*dt+0.6)*1000));clearInterval(tk);u();u2();if(!alive)return;
+  const u=L.on_("onset",e=>got.push(e.t)),u2=L.on_("weak",e=>{if(!e.flux)got.push(e.t)});un.push(u,u2);
+  const tk=setInterval(()=>{if(!alive)return clearInterval(tk);const b=Math.floor((E.now()-t0)/dt);if(b<0)return;if(b<4){msg(`<span class="small mute">count-in</span> <b style="font:800 44px var(--hd);color:var(--ink2)">${b+1}</b>`);dots(0,8)}else if(b<12){msg(`<b style="font:800 28px var(--hd);color:var(--hot)">strum ${b-3}</b>`);dots(b-3,8)}},60);
+  await sleep((t0-c.currentTime+12*dt+0.6)*1000);clearInterval(tk);u();u2();if(!alive)return;
   const offs=[];for(let b=4;b<12;b++){const ct=t0+b*dt;let bd=null;got.forEach(t=>{const d=t-ct;if(d>-0.25&&d<0.45&&(bd==null||Math.abs(d)<Math.abs(bd)))bd=d});if(bd!=null)offs.push(bd)}
   const so=offs.slice().sort((a,b)=>a-b),n=so.length,m=median(so),iqr=n?so[Math.floor(n*0.75)]-so[Math.floor(n*0.25)]:9;
-  if(n>=6&&iqr<=0.06&&m>-0.05&&m<0.4){R.latTap=Math.max(0,m);R.how="tap"}else{R.latTap=null;R.how="speaker";R.tapN=n;R.tapSpread=Math.round(iqr*1000)}
-  summary()}
- function summary(){const amb=L.ambient?L.ambient():0,lat=R.how==="tap"?R.latTap:R.latLoop;S.lat=lat;L.lat=lat;
+  if(n>=6&&iqr<=0.06&&m>-0.05&&m<0.4){R.latTap=Math.max(0,m);R.how="tap";msg(`Heard ${n} of 8, nicely together ✓`)}
+  else{R.latTap=null;R.how="speaker";R.tapN=n;R.tapSpread=Math.round(iqr*1000);msg(`<span class="bad">${n<6?`I heard ${n} of 8.`:`Your strums were spread over ${R.tapSpread} ms.`}</span> I'll use the speaker test instead, and keep fine-tuning while you play. Or redo it.`)}
+  if(await tap("Next",true)==="redo")return timing();summary()}
+ function summary(){const amb=R.amb!=null?R.amb:(L.ambient?L.ambient():0),lat=R.how==="tap"?R.latTap:R.latLoop;S.lat=lat;L.lat=lat;
   /* soft strums must clear the strum gate (30% of the strum level), so the level the gate uses never sits so high that they fall under it */
   const eff=R.soft?Math.min(R.strum,R.soft*2.4):R.strum;S.strumLev=eff;L.strum=eff;
   S.calib={v:CALV,d:today(),amb,strum:R.strum,soft:R.soft,lat,latLoop:R.latLoop,latTap:R.latTap,how:R.how,loopOk:R.loopOk,auto:0};save();
   const room=amb<0.005?["Quiet ✓","good for hearing soft strums"]:amb<0.0125?["Some background noise","soft strums may be missed; a quieter spot helps"]:["Noisy","only clear strums will count here; find a quieter spot if you can"];
   const ratio=R.soft&&amb?R.soft/amb:null,gtr=R.hf<10?["Faint","move the phone closer to the sound hole"]:ratio!=null&&ratio<4?["Loud strums clear, soft ones close to the room noise","soft up-strums may be missed"]:["Clear ✓",R.soft?"normal and soft strums both stand out from the room":"normal strums stand out; soft ones were too quiet to measure"];
-  head("Mic set up","Here is what I measured. Listening now uses these numbers.");
-  q("[data-m]").innerHTML=`<div class="smap"><div class="pr2" style="grid-template-columns:minmax(0,1fr) auto"><span><b>Room</b><br><span class="small mute">${esc(room[1])}</span></span><span>${esc(room[0])}</span></div>
+  head("Done","Sound check done","Here is what I measured. Listening now uses these numbers.");
+  msg(`<div class="smap" style="text-align:left"><div class="pr2" style="grid-template-columns:minmax(0,1fr) auto"><span><b>Room</b><br><span class="small mute">${esc(room[1])}</span></span><span>${esc(room[0])}</span></div>
    <div class="pr2" style="grid-template-columns:minmax(0,1fr) auto"><span><b>Your guitar</b><br><span class="small mute">${esc(gtr[1])}</span></span><span>${esc(gtr[0])}</span></div>
-   <div class="pr2" style="grid-template-columns:minmax(0,1fr) auto"><span><b>Delay</b><br><span class="small mute">${R.how==="tap"?"from where your strums landed on the clicks":`from the speaker test${R.tapN!=null?` (your strums were ${R.tapN<6?`heard ${R.tapN} of 8 times`:`spread over ${R.tapSpread} ms`}, so I didn't use them)`:""}`}</span></span><span><b>${Math.round(lat*1000)} ms</b></span></div></div>
-   <p class="small mute">I keep fine-tuning the delay from your playing. Calibrate again under You if you change room, move the phone or put headphones on.</p>`;
-  const r=q("[data-r]");r.style.display="";r.textContent="Done";r.onclick=()=>close(true);q("[data-x]").style.display="none"}
- (async()=>{const r=await L.calibrate();if(!alive)return;R.latLoop=r.lat;R.loopOk=r.ok;guitar()})()})}
+   <div class="pr2" style="grid-template-columns:minmax(0,1fr) auto"><span><b>Delay</b><br><span class="small mute">${R.how==="tap"?"from where your strums landed on the clicks":"from the speaker test"}</span></span><span><b>${Math.round(lat*1000)} ms</b></span></div></div>
+   <p class="small mute">I keep fine-tuning the delay from your playing. Do the sound check again under You if you change room, move the phone or put headphones on.</p>`);
+  q("[data-x]").style.display="none";tap("Done").then(()=>close(true))}
+ head("Sound check","Before you play: a quick sound check","So I can hear you properly, I'll measure your room, your guitar and your phone's delay. Three short steps, about a minute. <b>Nothing starts until you tap.</b> You only do this once (and again if you change room).");
+ tap("Start").then(()=>room())})}
 /* After a scored run: if his strums sit consistently early or late against the beat, move the delay halfway toward them.
    Grades use his own pulse, so this only sharpens which strum belongs to which beat and the live colours. */
 /* if the room is clearly louder than when he calibrated, say so once a session */
@@ -193,36 +209,14 @@ if(L&&L.on_)L.on_("health",micWarn);
 function stopAll(){player.stop();if(activeStop){const f=activeStop;activeStop=null;f()}if(L)L.soft=false}
 
 /* ---------- grading ---------- */
-function grade(slots,hits,extras,dt,consMin,pats){const exp=slots.filter(s=>s.sym!=="-"),air=slots.filter(s=>s.sym==="-");const got=exp.filter(s=>hits.has(s.t)),devs=got.map(s=>hits.get(s.t));
- const med=median(devs),tol=Math.min(0.05,dt*0.33),ex=new Set(extras);const hit=exp.length?Math.round(100*devs.length/exp.length):0,cons=devs.length?Math.round(100*devs.filter(d=>Math.abs(d-med)<=tol).length/devs.length):0;
- const extraRate=air.length?ex.size/air.length:0,heard=devs.length+ex.size>=Math.max(3,exp.length*0.3);const pass=heard&&hit>=80&&cons>=consMin&&extraRate<=0.25;
- const perBar=exp.length/Math.max(1,new Set(slots.map(s=>s.bar)).size);
- const strip=slots.filter(s=>s.sym!=="-"||ex.has(s.t)).map(s=>(perBar>=3&&s.cell===0&&s.bar>0?"<b></b>":"")+`<i class="${s.sym==="-"?"x":hits.has(s.t)?(Math.abs(hits.get(s.t)-med)<=tol?"g":"a"):"r"}"></i>`).join("");
- const C=slots.reduce((m,s)=>Math.max(m,s.cell+1),0),miss=new Array(C).fill(0),xtra=new Array(C).fill(0),tot=new Array(C).fill(0);
- slots.forEach(s=>{tot[s.cell]++;if(s.sym==="-"){if(ex.has(s.t))xtra[s.cell]++}else if(!hits.has(s.t))miss[s.cell]++});
- const pat=pats[0],wx=xtra.map((n,c)=>[n/(tot[c]||1),c]).filter(a=>a[0]>0.3).sort((a,b)=>b[0]-a[0]),wm=miss.map((n,c)=>[n/(tot[c]||1),c]).filter(a=>a[0]>0.35).sort((a,b)=>b[0]-a[0]);
- const half=Math.floor(got.length/2),m1=median(devs.slice(0,half)),m2=median(devs.slice(half)),drift=half>=3?m2-m1:0;
- let cue,say;
- if(!heard){cue="I couldn't hear enough strums to judge that one. Move the phone closer to the guitar and go again.";say="I couldn't hear you well. Move the phone closer."}
- else if(pass){cue=cons>=90?"Rock steady. That's exactly the feel.":"Steady and clean. Good work.";say="Passed. "+cons+" percent steady."}
- else if(extraRate>0.25&&wx.length){cue=`You're hitting the strings on ${cellLab(pat,wx[0][1])}. The hand still swings there, but it passes beside the strings.`;say="You're hitting the gap. Swing past the strings there."}
- else if(hit<80&&wm.length&&wm[0][1]===0&&wm[0][0]>0.4){cue="You're dropping the strum on beat 1, right after the chord change. Strum anyway, even if the chord isn't ready yet.";say="You're dropping beat one after the change. Strum anyway."}
- else if(hit<80&&wm.length&&wm[0][1]%2===1&&pat.length===8){cue=`Your up-strum on ${cellLab(pat,wm[0][1])} isn't landing. On the way up, brush just the three thin strings.`;say="Your up strums are missing. Brush the thin strings on the way up."}
- else if(hit<80){cue="You're dropping strums. Keep the hand swinging the whole time, like a pendulum.";say="You're dropping strums. Keep the hand moving."}
- else if(drift<-0.03){cue="You're speeding up. Breathe out, loosen the wrist, and sit back on the click.";say="You're rushing. Sit back on the click."}
- else if(drift>0.03){cue="You're falling behind the click. Count out loud and keep the hand moving.";say="You're falling behind. Count out loud."}
- else{cue="Your timing wobbles a little. Count out loud with the click: 1 and 2 and 3 and 4 and.";say="Timing is a bit uneven. Count out loud."}
- return{heard,pass,hit,cons,extraRate,extras:ex.size,med,strip,cue,say,wx:wx.map(a=>a[1]),wm:wm.map(a=>a[1]),slots,hits,xs:[...ex],dt,tol}}
-/* Maps what the mic hears onto the nearest expected slot. Quiet attacks (below the strum gate) only count
-   when they land on an expected strum in time with the strums already heard, so soft up-strums aren't lost. */
-function listen(slotOk,onHit,onExtra){const hits=new Map(),extras=[];
- const near=o=>{const t=o.t-L.lat;let b=null,bd=9;for(const s of player.slots){if(!slotOk(s))continue;const d=t-s.t;if(Math.abs(d)<Math.abs(bd)){bd=d;b=s}}return!b||Math.abs(bd)>b.dt*0.5?null:[b,bd]};
- const un=L.on_("onset",o=>{const m=near(o);if(!m)return;const [b,bd]=m;if(b.sym==="-"){if(!extras.includes(b.t)){extras.push(b.t);onExtra&&onExtra(b)}}else if(!hits.has(b.t)){hits.set(b.t,bd);onHit&&onHit(b,bd)}});
- let pend=[];const take=(b,bd)=>{if(!hits.has(b.t)){hits.set(b.t,bd);onHit&&onHit(b,bd)}};
- const un2=L.on_("weak",o=>{const m=near(o);if(!m)return;const [b,bd]=m;if(b.sym==="-"||hits.has(b.t))return;
-  if(hits.size>=3){if(Math.abs(bd-median([...hits.values()]))<=0.06)take(b,bd);return}
-  pend.push([b,bd]);if(pend.length>8)pend.shift();const md=median(pend.map(x=>x[1])),okp=pend.filter(x=>Math.abs(x[1]-md)<=0.04);if(okp.length>=5){okp.forEach(x=>take(x[0],x[1]));pend=[]}});
- return{hits,extras,stop:()=>{un();un2()}}}
+/* Scoring lives in score.js (GLSC), so the offline tests (test/song.js) run exactly what the app runs. */
+const grade=(...a)=>GLSC.grade(...a),tolOf=GLSC.tolOf;
+/* Maps what the mic hears onto the nearest expected slot (score.js listener). Clear strums count anywhere; soft ones ("weak": under the
+   strum gate, or a soft strum found as a peak of new sound inside a ringing chord) only count on an expected strum, in time with the others. */
+function listen(slotOk,onHit,onExtra){/* the click plays on every beat (count-in always; in the song only in bars where the click is on) */
+ const clickSlot=x=>{const o=player.o||{},per=player.per||2;if(x.cell%per!==0)return false;if(x.bar<0)return true;return o.click!==false&&(!o.clickBar||o.clickBar(x.bar))};
+ const l=GLSC.listener(()=>player.slots,()=>L.lat,slotOk,onHit,onExtra,clickSlot);const un=L.on_("onset",l.onset),un2=L.on_("weak",l.weak);
+ return{hits:l.hits,extras:l.extras,src:l.src,stop:()=>{un();un2()}}}
 function meter(el){let lv=0,gate=0,raf=0,on=true;el.innerHTML=`<div class="lvl"><i></i><em></em></div>`;const bar=el.querySelector("i"),gm=el.querySelector("em");
  const un=L.on_("level",v=>{lv=Math.max(lv,v.lev);gate=v.gate});const paint=()=>{if(!on)return;bar.style.width=Math.min(100,Math.sqrt(lv)*140)+"%";gm.style.left=Math.min(100,Math.sqrt(gate)*140)+"%";lv*=0.9;raf=requestAnimationFrame(paint)};paint();
  return()=>{on=false;un();cancelAnimationFrame(raf);el.innerHTML=""}}
@@ -248,7 +242,7 @@ function loopBlock(el,cfg,done){const st=lvS(cfg.key,cfg.bpm);let bpm=cfg.fixed?
   if(bars&&e.chord){const n=el.querySelector("[data-now]");if(n&&n.textContent!==e.chord){n.textContent=e.chord;el.querySelector("[data-nd]").innerHTML=chordSVG(e.chord,96)}}}
  async function start(){stopAll();const live=await micReady();if(live){L.soft=!!S.quiet||!!cfg.muted;stopMeter=meter(el.querySelector("[data-mt]"))}
   const N=NB(),cue=el.querySelector("[data-cue]"),kick=el.querySelector("[data-kick]");running=true;lastBar=-2;let ended=false;sv.reset();
-  if(live)lis=listen(s=>s.bar>=0&&s.bar<N,(s,d)=>{const tol=Math.min(0.05,s.dt*0.33),m=median([...lis.hits.values()]);sv.flash(s.cell,Math.abs(d-m)<=tol?"good":"meh")},s=>sv.flash(s.cell,"miss"));
+  if(live)lis=listen(s=>s.bar>=0&&s.bar<N,(s,d)=>{const tol=tolOf(s.dt,cfg.tolMax),m=median([...lis.hits.values()]);sv.flash(s.cell,Math.abs(d-m)<=tol?"good":"meh")},s=>sv.flash(s.cell,"miss"));
   const clean=()=>{running=false;lis&&lis.stop();stopMeter&&stopMeter();stopMeter=null};
   activeStop=()=>{if(!ended){clean();ready()}};setCTA("Stop",()=>stopAll(),{cls:"stop"});
   player.start({pattern:pats[0],barPat:b=>pats[b%pats.length],bpm,bars,chord:cfg.chord,capo:cfg.capo,muted:cfg.muted,guitar:live?!!S.guide:true,click:true,countIn:true,liveClick:live,onCell:e=>{paint(e);
@@ -257,7 +251,7 @@ function loopBlock(el,cfg,done){const st=lvS(cfg.key,cfg.bpm);let bpm=cfg.fixed?
     if(live&&e.bar>=2&&e.bar%2===0&&e.bar<N){const sl=player.slots.filter(s=>s.bar>=e.bar-2&&s.bar<e.bar),ex=sl.filter(s=>s.sym!=="-"),hit=ex.filter(s=>lis.hits.has(s.t)).length,xt=sl.filter(s=>s.sym==="-"&&lis.extras.includes(s.t)).length;
      cue.textContent=!ex.length?"":hit===0&&lis.hits.size===0?"":xt>=2?(ex.length<=4?"One strum, then let it ring":"Miss the strings on the gaps"):hit<ex.length*0.7?(ex.length<=4?"Strum on beat 1, ready or not":"Keep the hand moving"):"Steady ✓"}
     if(live&&e.bar===3&&lis.hits.size+lis.extras.length===0){ended=true;player.stop();activeStop=null;clean();cantHear();return}}
-   if(e.bar>=N&&!ended){ended=true;const slots=player.slots.filter(s=>s.bar>=0&&s.bar<N);setTimeout(()=>{player.stop();activeStop=null;clean();if(live)verdict(grade(slots,lis.hits,lis.extras,60/bpm/per,cfg.cons||75,pats));else selfRate(el,"The mic isn't available here, so rate it yourself.",v=>verdict({heard:true,pass:v===2,self:true,cue:v===2?"Good. On we go.":v===1?"Close. Two clean runs in a row is the standard.":"Slow it down and go again. Slow and clean builds the skill fastest.",say:"",strip:""}))},420)}}})}
+   if(e.bar>=N&&!ended){ended=true;const slots=player.slots.filter(s=>s.bar>=0&&s.bar<N);setTimeout(()=>{player.stop();activeStop=null;clean();if(live)verdict(grade(slots,lis.hits,lis.extras,60/bpm/per,cfg.cons||75,pats,cfg.tolMax));else selfRate(el,"The mic isn't available here, so rate it yourself.",v=>verdict({heard:true,pass:v===2,self:true,cue:v===2?"Good. On we go.":v===1?"Close. Two clean runs in a row is the standard.":"Slow it down and go again. Slow and clean builds the skill fastest.",say:"",strip:""}))},420)}}})}
  function cantHear(){el.innerHTML=`<div class="verdict fail"><div class="big">I can't hear you</div></div><p class="line" style="text-align:center">I stopped after two bars because no strums came through. Move the phone closer, about half a metre from the sound hole, and check the mic under You.</p>`;resultCTA(false,ready,()=>done({pass:false}),{nextLabel:"Move on →"})}
  function verdict(r){tries++;let note="";const one=cfg.oneTry;
   if(r.heard&&!cfg.fixed){if(r.pass){st.pass=true;st.streak=(st.streak||0)+1;st.fails=0;if(st.streak>=2&&bpm<cap){st.bpm=Math.min(cap,bpm+5);st.streak=0;note=`Two clean runs in a row. Next time: ${st.bpm} BPM.`}}
@@ -445,7 +439,7 @@ function tunerWidget(el,o){o=o||{};const NAMES=["E","A","D","G","B","E"],NUM=[6,
 
 /* ---------- session planner ---------- */
 function songCfg(s,lvl,secI){const ps=pracSecs(s),sec=ps[secI%ps.length],key=lvKey(s.id,lvl),i=SONGS.indexOf(s);
- return{key,kick:`${s.t} · ${LEVELS[lvl].n}${ps.length>1?" · "+sec.n:""}`,title:levelName(s,lvl),capo:s.capo,bars:sec.bars,pats:levelPats(s,lvl,sec.bars),bpm:startBpm(s,lvl),cap:s.bpm,secs:60,cons:lvl===1?70:75,
+ return{key,kick:`${s.t} · ${LEVELS[lvl].n}${ps.length>1?" · "+sec.n:""}`,title:levelName(s,lvl),capo:s.capo,bars:sec.bars,pats:levelPats(s,lvl,sec.bars),bpm:startBpm(s,lvl),cap:s.bpm,secs:60,tolMax:SONG_TOL,cons:lvl===1?70:75,
   line:lvl===1?"Strum once on each chord and let it ring. Use the time to get the next shape ready.":lvl===2?"Keep strumming through the changes, even if a chord arrives late.":s.tip,
   onPass:()=>{const was=S["u"+s.id+lvl];S["u"+s.id+lvl]=1;if(was)return"";const m=[];if(lvl===2&&SONGS[i+1])m.push(`Next up: ${SONGS[i+1].t}.`);if(lvl<3&&levelOpen(s,lvl+1))m.push(`Level ${lvl+1} of this song is now open.`);return m.join(" ")}}}
 function weakPair(s){const p=[...s.pairs].sort((a,b)=>best(a)-best(b))[0];if(p&&best(p)<GOAL)return p;const n=SONGS[SONGS.indexOf(s)+1];if(n){const q=[...n.pairs].sort((a,b)=>best(a)-best(b))[0];if(q&&best(q)<GOAL)return q}return null}
@@ -541,7 +535,11 @@ function pathView(){nav("today");mode(false);setCTA(null);const nr=nextRung();
    Two modes, as in Yousician: Practice (loop any part, speed 50–100% that adjusts itself, or wait mode where the song stops at each
    chord until he strums) and Play (the whole song, scored; only Play saves stars and unlocks songs).
    The mic marks every strum as it lands, each part gets its own mark, and the end shows a score. */
-const SPEED_MIN=50,SPEED_MAX=100;
+/* Slowest speed: down to about 40 BPM (Horse with No Name at 35%), never above the old 50% floor. A learner who has just got the
+   chords needs the song much slower than half the record. */
+const SPEED_MAX=100,speedMin=s=>Math.min(50,Math.max(25,Math.ceil(40*100/s.bpm/5)*5));
+/* how far from his own pulse a strum may land in songs and still be on time (lane colours and score use the same number) */
+const SONG_TOL=0.07;
 const SNDL={click:"Click",guitar:"Click + guitar",band:"Band"};const CLKL={all:"Click: every beat",alt:"Click: every other bar",off:"Click: off"},FDL=["Lane: everything","Lane: chord names only","Lane: part names only"];
 const pa=id=>{S.pa=S.pa||{};return S.pa[id]||(S.pa[id]={best:{},runs:0})};
 const pracSecs=s=>{const seen=new Set();return s.secs.filter(x=>!x.inst).concat(s.secs.filter(x=>x.inst)).filter(x=>{const k=JSON.stringify(x.bars);if(seen.has(k))return false;seen.add(k);return true})};
@@ -563,7 +561,9 @@ function courseSteps(s,lvl,back){const tl=songTimeline(s),c=crs(s.id,lvl),parts=
   {t:"Practise the hardest change",d:hard?`${hard[0]} ⇄ ${hard[1]}: best ${best(hard)||"–"} a minute · aim for 20`:"No changes to practise",done:!hard||best(hard)>=20,run:()=>hard?solo(el=>changesBlock(el,{pair:hard,kick:s.t+" · the hardest change"},back)):toast("This song has no chord changes to practise.")},
   {t:"Walk through it",d:c.walk?"Done. The song waited at every chord.":"The song stops at every chord until you strum it.",done:!!c.walk,run:()=>solo(el=>playBlock(el,s,{lvl,mode:"practice",wait:true},back))},
   {t:"Practise each part to ★★",d:`${parts.filter(([nm])=>(c.prac[nm]||0)>=80).length} of ${parts.length} parts at 80% on time${weak?` · next: ${tl.secs[weak[1]].n}`:""}`,done:!weak,run:()=>solo(el=>playBlock(el,s,{lvl,mode:"practice",wait:false,loop:weak?weak[1]:0},back))},
-  {t:"Play the whole song",d:c.play?`Best ${c.play}% on time · ★★ is 80%`:"One scored run, start to finish. ★★ is 80% on time.",done:(c.play||0)>=80,run:()=>solo(el=>playBlock(el,s,{lvl,mode:"play"},back))}]}
+  {t:"Play the whole song",d:c.play?`Best ${c.play}% on time · ★★ is 80%`:"One scored run, start to finish. ★★ is 80% on time.",done:(c.play||0)>=80,run:()=>solo(el=>playBlock(el,s,{lvl,mode:"play"},back))},
+  ...(s.inst?[]:[{t:"Sing along",d:c.sing?`Done: your strumming held at ${c.sing}% on time while you sang`:tl.lines.length?"Sing the words while you play. I score your strumming: if it holds (60% on time or better), you've got it.":"Add the lyrics under About first, then sing while you play.",done:(c.sing||0)>=60,
+   run:()=>tl.lines.length?solo(el=>playBlock(el,s,{lvl,mode:"practice",wait:false,sing:true},back)):(songTab[s.id]="about",back())}])]}
 /* Missing stars: the weakest parts of songs he has played in Play mode, to win back (Yousician's "Missing Stars") */
 function missingStars(){const out=[];SONGS.forEach(s=>{const p=pa(s.id);if(!p.runs)return;let tl;try{tl=songTimeline(s)}catch(e){return}
  uniqParts(tl).forEach(([nm,i])=>{const b=p.best[nm];if(b==null||b<80)out.push({s,i,n:tl.secs[i].n,b:b==null?-1:b})})});return out.sort((a,b)=>(a.b<0?999:a.b)-(b.b<0?999:b.b)).slice(0,3)}
@@ -590,6 +590,7 @@ function songView(id){nav("songs");mode(false);const s=song(id);if(!s)return son
  <div class="shero">${cover(s,true)}<div><h1>${esc(s.t)}</h1><p class="s">${esc(s.a)}${s.capo?` · <b style="color:var(--ink)">capo ${s.capo}</b>`:""} · ${s.bpm} BPM</p>${avg!=null?`<p class="small" style="margin-top:4px"><span class="stars">${starTxt(stars(avg))}</span> <span class="mute">${avg}% on time</span></p>`:""}</div></div>
  <div class="seg2" role="tablist">${[["learn","Learn"],["parts","Parts"],["chords","Chords"],["about","About"]].map(([k,n])=>`<button role="tab" data-tab="${k}" class="${k===tab?"on":""}" aria-selected="${k===tab}">${n}</button>`).join("")}</div>
  <section data-pane="learn" ${tab==="learn"?"":"hidden"}>
+  ${s.teach?teachCard(s):""}
   <p class="kick">Level</p><div class="lvsel">${lvlBtns}</div>${locked.length?`<p class="small mute" style="margin-top:6px">Level ${locked[0]} opens when you pass “${esc(rung(locked[0]===2?"r1":s.need).t)}” on Today's strumming ladder.</p>`:""}
   <div class="steps card" style="margin-top:14px;padding:6px 14px">${steps.map((x,i)=>`<div class="st ${x.done?"done":i===nx?"now":""}" style="grid-template-columns:26px minmax(0,1fr) auto;padding:8px 0;${i?"border-top:1px solid var(--line)":""}"><span class="ic">${x.done?"✓":i+1}</span><span><b style="font-weight:600;display:block;color:var(--ink)">${esc(x.t)}</b><span class="small mute">${esc(x.d)}</span></span><button data-cs="${i}" aria-label="${esc(x.t)}" style="min-width:44px;padding:0;border-radius:50%">${x.done?IC("loop"):IC("play")}</button></div>`).join("")}</div>
   ${nx<0?`<p class="small" style="margin:10px 0 0">All ${steps.length} steps done at level ${lv}.${lv<3&&levelOpen(s,lv+1)?` Level ${lv+1} is open above.`:""}</p>`:""}
@@ -613,6 +614,7 @@ function songView(id){nav("songs");mode(false);const s=song(id);if(!s)return son
   if(w){w.open=true;w.className="more";w.style.marginTop="0";view.querySelector("div[data-why]").replaceWith(w)}if(c){c.className="more";view.querySelector("div[data-chg]").replaceWith(c)}GLM.wireSongCards(view,s,toSong)}
  if(!s.inst)sheetCard(view.querySelector("[data-sheet]"),s);
  view.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{songTab[id]=b.dataset.tab;view.querySelectorAll("[data-tab]").forEach(x=>{x.classList.toggle("on",x===b);x.setAttribute("aria-selected",x===b)});view.querySelectorAll("[data-pane]").forEach(x=>x.hidden=x.dataset.pane!==b.dataset.tab);enter(view.querySelector(`[data-pane="${b.dataset.tab}"]`))});
+ const tc=view.querySelector("[data-teach-card]");if(tc)tc.addEventListener("toggle",()=>{if(!tc.open){S.teachSeen=S.teachSeen||{};S.teachSeen[id]=1;save()}});
  const setL=l=>{S.paLvl=S.paLvl||{};S.paLvl[id]=l;save();songView(id)};
  view.querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>setL(+b.dataset.l));
  view.querySelectorAll("[data-loop]").forEach(b=>b.onclick=()=>solo(el=>playBlock(el,s,{lvl:lv,loop:+b.dataset.loop,mode:"practice",wait:false},toSong)));
@@ -624,6 +626,13 @@ function songView(id){nav("songs");mode(false);const s=song(id);if(!s)return son
  const playIt=()=>solo(el=>playBlock(el,s,{lvl:lv,mode:"play"},toSong));
  if(nx>=0)setCTA(`${nx?"Continue":"Start"}: ${steps[nx].t}`,steps[nx].run,{sec:"Play the whole song",secFn:playIt});else setCTA("Play the song",playIt)}
 
+/* ---------- the song's lesson: shapes, how chords sit under the words, strum steps, how to add singing (data.js teach) ---------- */
+function teachCard(s){const T=s.teach;return`<details class="more card" style="margin:0 0 14px;padding:4px 14px" ${S.teachSeen&&S.teachSeen[s.id]?"":"open"} data-teach-card><summary><b>How to play it</b></summary>
+ <div class="chords" style="margin:8px 0">${s.chords.map(c=>`<div style="text-align:center">${chordSVG(c,84,null)}<div style="font:800 17px var(--hd)">${esc(c)}</div></div>`).join("")}</div>
+ <p>${esc(T.shapes)}</p><p><b>With the words.</b> ${esc(T.count)}</p>
+ <p style="margin-bottom:4px"><b>Strumming, in steps.</b> Move up a level only when the one before feels easy.</p><ol style="margin:0 0 10px;padding-left:20px">${T.strum.map(([l,t])=>`<li><b>${esc(l)}:</b> ${esc(t)}</li>`).join("")}</ol>
+ <p style="margin-bottom:4px"><b>Adding your voice.</b></p><ol style="margin:0 0 10px;padding-left:20px">${T.sing.map(t=>`<li>${esc(t)}</li>`).join("")}</ol>
+ <p class="small mute">${esc(T.speed)} Set the speed under Settings while you play.</p></details>`}
 /* ---------- your lyrics: paste once, see what the app understood ---------- */
 function sheetCard(el,s){const own=(S.sheets||{})[s.id]||"",txt=own||s.sheet||"";const find=`https://www.ultimate-guitar.com/search.php?search_type=title&value=${encodeURIComponent(s.t+" "+s.a)}`;
  const readout=v=>{if(!v.trim())return`<p class="small mute">Nothing pasted yet.</p>`;const sh=GLS.prepare(s,v),tl=GLS.buildTimeline(s,sh),sm=GLS.summary(s,sh,tl);const m=[];
@@ -649,7 +658,7 @@ function sheetCard(el,s){const own=(S.sheets||{})[s.id]||"",txt=own||s.sheet||""
 /* ---------- the play-along ---------- */
 function playBlock(el,s,o,done){const tl=songTimeline(s);let lvl=o.lvl||1;if(!levelOpen(s,lvl))lvl=1;let play=o.mode==="play";
  const six=!!s.six,C=six?6:8,BW=six?216:224,PH=60;let loopI=play||o.loop==null?null:o.loop,wait=!play&&(o.wait!=null?!!o.wait:!!S.paWait);const st=lvS(lvKey(s.id,lvl),startBpm(s,lvl));
- let pct=Math.max(SPEED_MIN,Math.min(SPEED_MAX,Math.round(st.bpm/s.bpm*100/5)*5));
+ const SPEED_MIN=speedMin(s);let pct=Math.max(SPEED_MIN,Math.min(SPEED_MAX,Math.round(st.bpm/s.bpm*100/5)*5));
  let sound=S.paSound||"click",running=false,raf=0,lis=null,stopMeter=null,live=false,secRes={},played=[],passN=0,passStats=[];
  /* musicianship (musician.js): lane fading (0 everything, 1 chord names only, 2 part names only), memory step, peeks,
     listen-then-play rounds, click step-down, and a chord check from the mic */
@@ -713,7 +722,14 @@ function playBlock(el,s,o,done){const tl=songTimeline(s);let lvl=o.lvl||1;if(!le
   return`<div class="lbar f${fadeAt(bi)} ${lz?"lis":lz===false?"you":""}" style="left:${x}px;width:${BW}px">${secStart||(B.lis&&(bi===0||B.lis[bi]!==B.lis[bi-1]))?`<span class="sl">${lz?"👂 Listen · ":lz===false?"🎸 You · ":""}${esc(sec.n)}</span>`:""}${ch}<div class="ar">${ar}</div></div>`}
  /* lyrics: the line he's singing, with each chord over its word, and the next line */
  let lastLyr="";
- function lyrics(ti,frac){const box=q("[data-lyr]");if(!box||!tl.lines.length)return;const bar=tl.bars[ti];let li=bar?bar.line:null;
+ /* no lyrics pasted: still show which sung line he is on and the 8 counts of it, so he can sing along from memory */
+ let lastCnt="";
+ function lineCount(ti,frac){const box=q("[data-lyr]"),bar=tl.bars[ti];if(!box||!bar||s.inst)return;const x=tl.secs[bar.sec],def=s.secs.find(y=>y.n===x.sec);
+  if(x.inst||!def||def.inst||typeof def.bpl!=="number"){const k="i"+bar.sec;if(k!==lastCnt){lastCnt=k;box.innerHTML=`<div class="l0 mute small">♪ ${esc(x.n)}</div>`}return}
+  const per=six?3:4,li=Math.floor((ti-x.start)/def.bpl),nL=Math.ceil((x.end-x.start)/def.bpl),inLine=(ti-x.start)%def.bpl,beat=inLine*per+Math.min(per-1,Math.floor(frac*per)),k=ti+":"+beat;if(k===lastCnt)return;lastCnt=k;
+  const cells=[];for(let b=0;b<def.bpl;b++){const ch=tl.bars[x.start+li*def.bpl+b];for(let j=0;j<per;j++)cells.push(`<span style="display:inline-block;min-width:30px;text-align:center;${b*per+j===beat?"color:var(--hot);font-weight:800;transform:scale(1.25)":"color:var(--mute,#8a8a99)"}">${j===0&&ch?`<b style="display:block;font:700 13px var(--hd);color:var(--ink2)">${esc(ch.chords[0])}</b>`:'<b style="display:block;font-size:13px">&nbsp;</b>'}${j+1}</span>`)}
+  box.innerHTML=`<div class="l0" style="font-size:16px">${esc(x.n)} · sung line ${li+1} of ${nL}</div><div class="l1" style="font-size:20px">${cells.join("")}</div>`}
+ function lyrics(ti,frac){const box=q("[data-lyr]");if(box&&!tl.lines.length&&running&&!mem){lineCount(ti,frac);return}if(!box||!tl.lines.length)return;const bar=tl.bars[ti];let li=bar?bar.line:null;
   if(li==null){const nx=tl.lines.findIndex(l=>l.start>ti);box.innerHTML=nx>=0&&tl.lines[nx].start-ti<=2?`<div class="l0 soon">${lineHTML(tl.lines[nx],-1)}</div>`:`<div class="l0 mute small">${bar&&tl.secs[bar.sec].inst?"♪ "+esc(tl.secs[bar.sec].n):""}</div>`;lastLyr="";return}
   const L=tl.lines[li];let k=-1;L.chunks.forEach((c,i)=>{if(ti>c.bar||(ti===c.bar&&frac>=c.frac-0.01))k=i});const key=li+":"+k;if(key===lastLyr)return;lastLyr=key;
   const nx=tl.lines[li+1];box.innerHTML=`<div class="l0">${lineHTML(L,k)}</div>${nx&&nx.sec===L.sec?`<div class="l1">${esc(nx.words)}</div>`:nx?`<div class="l1"><span class="mute small">${esc(tl.secs[nx.sec].n)}:</span> ${esc(nx.words)}</div>`:""}`}
@@ -735,8 +751,8 @@ function playBlock(el,s,o,done){const tl=songTimeline(s);let lvl=o.lvl||1;if(!le
   /* chord check: only with the click as the sound, because the app's own guitar or band from the speaker would be heard as his chords */
   if(live&&sound==="click"&&window.GLM){const LS=GLM.listenSet(s.chords);try{L.setChords(LS.names,S.noCapo&&S.noCapo[s.id]?0:(s.capo||0))}catch(e){}
    cw={cls:LS.cls,rd:[]};cw.un=L.on_("chord",c=>{cw.rd.push(GLM.reading(c,LS,L.lat,E.now()));if(cw.rd.length>6000)cw.rd.splice(0,2000)})}
-  const cue=q("[data-cue]");cue.textContent="";
-  if(live)lis=listen(x=>x.bar>=0&&!lisBar(x.bar),(x,d)=>{const tol=Math.min(0.07,x.dt*0.35),m=median([...lis.hits.values()]);mark(x,Math.abs(d-m)<=tol?"good":"meh")},x=>mark(x,"miss"));
+  const cue=q("[data-cue]");cue.textContent=o.sing?"Sing the words. I'm scoring your strumming: keep the hand going.":"";
+  if(live)lis=listen(x=>x.bar>=0&&!lisBar(x.bar),(x,d)=>{const tol=tolOf(x.dt,SONG_TOL),m=median([...lis.hits.values()]);mark(x,Math.abs(d-m)<=tol?"good":"meh")},x=>mark(x,"miss"));
   setCTA("■ Stop",()=>{stopAll()},{cls:"stop"});
   activeStop=()=>{halt();results()};
   const per=six?3:2;let lastBar=-2;
@@ -759,14 +775,14 @@ function playBlock(el,s,o,done){const tl=songTimeline(s);let lvl=o.lvl||1;if(!le
   sl.forEach(x=>{const l=segs[segs.length-1];if(l&&l.c===x.chord)l.t1=x.t+x.dt;else segs.push({c:x.chord,t0:x.t,t1:x.t+x.dt})});
   segs.forEach((g,j)=>{const r=GLM.spanJudge(cw.rd,g.t0,g.t1,g.c,cw.cls);r.want=g.c;r.bar=b;cjs.push(r);cmarks.set(b+":"+j,r.st);const n=el.querySelector(`[data-cb="${b}:${j}"]`);if(n&&r.st!=="unclear")n.classList.add(r.st==="ok"?"cok":"cbad")})}
  function partDone(si,b){const x=tl.secs[si],len=Math.min(x.end-x.start,loopI!=null?B.N:99),sl=player.slots.filter(y=>y.bar>b-len&&y.bar<=b);if(!sl.filter(y=>y.sym!=="-").length)return;
-  const r=grade(sl,lis.hits,lis.extras,player.dt,lvl===1?70:75,[B.pats[0]]),ot=onTime(r);secRes[si]=secRes[si]||[];secRes[si].push(ot);
+  const r=grade(sl,lis.hits,lis.extras,player.dt,lvl===1?70:75,[B.pats[0]],SONG_TOL),ot=onTime(r);secRes[si]=secRes[si]||[];secRes[si].push(ot);
   const f=el.querySelector(`[data-p="${si}"]`);if(f){f.classList.remove("r1","r2","r3","r0");f.classList.add("r"+stars(ot))}
   const cue=q("[data-cue]");cue.innerHTML=`<span class="small mute" style="font:600 14px var(--tx)">${esc(x.n)} just now</span> ${ot}% on time <span class="stars">${starTxt(stars(ot))}</span>`;
   if(!r.heard&&b>=2&&lis.hits.size===0){cue.textContent="I can't hear you. Move the phone closer to the guitar."}}
  /* on time = heard, and within the tolerance of his own pulse */
  function onTime(r){if(!r.heard||!r.slots)return 0;const exp=r.slots.filter(y=>y.sym!=="-");if(!exp.length)return 0;let n=0;exp.forEach(y=>{if(r.hits.has(y.t)&&Math.abs(r.hits.get(y.t)-r.med)<=r.tol)n++});return Math.round(100*n/exp.length)}
  /* each time a loop comes round: show how it went and adjust the speed like a teacher would */
- function loopPass(k){if(!live)return;const sl=player.slots.filter(y=>y.bar>=(k-1)*B.N&&y.bar<k*B.N&&!lisBar(y.bar)),r=grade(sl,lis.hits,lis.extras,player.dt,75,[B.pats[0]]),ot=onTime(r);passStats.push(ot);
+ function loopPass(k){if(!live)return;const sl=player.slots.filter(y=>y.bar>=(k-1)*B.N&&y.bar<k*B.N&&!lisBar(y.bar)),r=grade(sl,lis.hits,lis.extras,player.dt,75,[B.pats[0]],SONG_TOL),ot=onTime(r);passStats.push(ot);
   const cue=q("[data-cue]");let msg=`Loop ${k}: <b>${ot}%</b> on time ${starTxt(stars(ot))}`;
   /* the lane fades as he gets it, and comes back if he loses it */
   if(S.paFadeAuto!==false&&!play){const f0=fade;if(ot>=80&&fade<2)fade++;else if(ot<60&&fade>fade0)fade--;if(fade!==f0){msg+=` · lane: ${FDL[fade].replace(/^Lane: /,"")}`;drawn=-99;const f=q("[data-fd]");if(f)f.textContent=FDL[fade]+" · fades as you get it"}}
@@ -804,7 +820,7 @@ function playBlock(el,s,o,done){const tl=songTimeline(s);let lvl=o.lvl||1;if(!le
   const barsPlayed=new Set(slots.map(y=>y.bar)).size;
   if(barsPlayed<2){ui();return}
   if(!live){el.innerHTML=`<div class="verdict"><div class="big">${loopI==null&&barsPlayed>=B.N?"Played to the end":"Stopped"}</div></div><p class="line" style="text-align:center">The mic is off, so there's no score this time. ${micCapable()?"":"Open the live site to have it listen."}</p>`;resultCTA(true,()=>{ui()},()=>done(),{nextLabel:"Done",againLabel:"↻ Play again"});return}
-  const r=grade(slots,L0.hits,L0.extras,player.dt,lvl===1?70:75,[B.pats[0]]),ot=onTime(r),n=stars(ot),p=pa(s.id),full=loopI==null&&barsPlayed>=B.N,cr=crs(s.id,lvl);
+  const r=grade(slots,L0.hits,L0.extras,player.dt,lvl===1?70:75,[B.pats[0]],SONG_TOL),ot=onTime(r),n=stars(ot),p=pa(s.id),full=loopI==null&&barsPlayed>=B.N,cr=crs(s.id,lvl);
   let unlock="";
   if(play){/* Play: best per part, kept across runs (Yousician adds up your best part results the same way); the song's mark is the average of its parts' bests */
    Object.entries(secRes).forEach(([si,v])=>{const nm=tl.secs[si].sec,b=Math.max(...v);if(p.best[nm]==null||b>p.best[nm])p.best[nm]=b});p.runs++;
@@ -812,6 +828,7 @@ function playBlock(el,s,o,done){const tl=songTimeline(s);let lvl=o.lvl||1;if(!le
    if(r.heard&&barsPlayed>=8){(st.h=st.h||[]).push({d:today(),bpm:bpm(),pass:r.pass,cons:r.cons,hit:r.hit,pa:1});if(st.h.length>20)st.h=st.h.slice(-20);
     if(r.pass){st.pass=true;unlock=songCfg(s,lvl,0).onPass()||""}}}
   else Object.entries(secRes).forEach(([si,v])=>{const nm=tl.secs[si].sec,b=Math.max(...v);cr.prac[nm]=Math.max(cr.prac[nm]||0,b)});
+  if(o.sing&&full&&r.heard)cr.sing=Math.max(cr.sing||0,ot);
   tuneLat(r);save();speak(r.heard?`${ot} percent on time.`:"I couldn't hear enough to score that.");
   const parts=Object.entries(secRes).map(([si,v])=>[+si,Math.max(...v)]).sort((a,b)=>a[0]-b[0]),worst=parts.slice().sort((a,b)=>a[1]-b[1])[0];
   const cs=cw&&cjs.length?GLM.chordSummary(cjs):null,memH=mem&&window.GLM?GLM.onMemRun(s,mem,{full,ot,chord:cs,peeks,sound}):"";

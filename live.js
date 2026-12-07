@@ -72,20 +72,40 @@ const EDGES=[80,250,600,1400,2400,4000,8000];
 function Det(sr){this.sr=sr;this.h=[];this.lev=[];this.amb=0.002;this.k=0;this.last=-1;this.strum=0;this.cal=false;
  this.win=Float32Array.from({length:N},(_,i)=>0.5-0.5*Math.cos(2*Math.PI*i/(N-1)));
  this.bins=[];for(let i=0;i<EDGES.length-1;i++){let lo=Math.max(2,Math.round(EDGES[i]*N/sr)),hi=Math.round(EDGES[i+1]*N/sr);this.bins.push([lo,hi])}
- this.c1=Math.floor((CLICK_LO-250)*N/sr);this.c2=Math.ceil((CLICK_HI+250)*N/sr)}
+ this.c1=Math.floor((CLICK_LO-250)*N/sr);this.c2=Math.ceil((CLICK_HI+250)*N/sr);
+ /* the click's band (and, if clickH is set, its overtones) is left out of the flux. Tested: leaving out the overtones too cost more soft up-strums than it saved */
+ this.cm=new Uint8Array(N/2);for(let h=1;h<=(this.clickH||1);h++){const a=Math.floor((h*CLICK_LO-250)*N/sr),b=Math.ceil((h*CLICK_HI+250)*N/sr);for(let k=Math.max(0,a);k<=Math.min(N/2-1,b);k++)this.cm[k]=1}}
 Det.prototype.gate=function(){if(this.soft&&!this.cal)return Math.max(0.01,Math.min(this.amb*4,0.05),this.strum*0.1);return this.cal?Math.max(0.006,this.amb*3):Math.max(0.02,Math.min(this.amb*4,0.05),this.strum*0.3)};
 Det.prototype.push=function(x,t){const re=new Float32Array(N),im=new Float32Array(N),w=this.win;for(let i=0;i<N;i++)re[i]=x[i]*w[i];fftIn(re,im);
+ /* log-spectral flux with a frequency max-filter on the reference (SuperFlux, Böck & Widmer 2013): how much new sound appeared
+    in the last ~10 ms, bin by bin, ignoring the click's band. Ringing strings only fade, so they add next to nothing. */
+ /* Measured against the loudness of his recent playing (a slowly falling peak), so a phone near or far gives the same numbers. */
+ const k0=this.k0||(this.k0=Math.max(2,Math.round(80*N/this.sr))),k1=this.k1||(this.k1=Math.min(N/2-2,Math.round(8000*N/this.sr))),lm=new Float32Array(k1+2),sc0=(this.fluxG||30)*4/N/Math.max(this.refL||0,this.amb*3,1e-4);
+ for(let k=k0-1;k<=k1+1;k++)lm[k]=Math.log10(1+sc0*Math.sqrt(re[k]*re[k]+im[k]*im[k]));
+ const L2=this.lms&&this.lms.length>=2?this.lms[this.lms.length-2]:null;let sf=0;if(L2)for(let k=k0;k<=k1;k++){if(this.cm[k])continue;const r=Math.max(L2[k-1],L2[k],L2[k+1]),d=lm[k]-r;if(d>0)sf+=d}
+ (this.lms=this.lms||[]).push(lm);if(this.lms.length>3)this.lms.shift();
  const B=this.bins.length,e=new Float32Array(B);let tot=0,ck=0;
  for(let b=0;b<B;b++){const [lo,hi]=this.bins[b];let s=0;for(let k=lo;k<hi;k++){const p=re[k]*re[k]+im[k]*im[k];if(k>=this.c1&&k<=this.c2){ck+=p;continue}s+=p}e[b]=s;tot+=s}
  const sc=(N/4)*(N/4),lev=Math.sqrt(tot/sc),g=this.gate();if(!this.ab)this.ab=Float32Array.from(e);const ab=this.ab,K=this.epsK||3;for(let b=0;b<B;b++)ab[b]=Math.min(e[b],ab[b]*1.00003+1e-12);
- let str=0,nb=0,hf=0,top=0,all=0;const n0=this.h.length;if(n0>=4){const r1=this.h[n0-3].e,r2=this.h[n0-4].e;for(let b=0;b<B;b++){const eps=K*ab[b]+2.5e-7*sc,d=Math.min(18,10*Math.log10((e[b]+eps)/(Math.max(r1[b],r2[b])+eps)));if(d>0){all+=d;if(b>=B-3){hf+=d;if(b>=B-2)top=Math.max(top,d)}else str+=0.3*d;if(d>=3)nb++}}str+=hf}
- this.h.push({t,e,lev,str,nb,hf,top,all});if(this.h.length>80)this.h.shift();this.lev.push(lev);if(this.lev.length>2200)this.lev.shift();
+ let str=0,nb=0,hf=0,top=0,all=0,low=0;const n0=this.h.length;if(n0>=4){const r1=this.h[n0-3].e,r2=this.h[n0-4].e;for(let b=0;b<B;b++){const eps=K*ab[b]+2.5e-7*sc,d=Math.min(18,10*Math.log10((e[b]+eps)/(Math.max(r1[b],r2[b])+eps)));if(d>0){all+=d;if(b>=B-3){hf+=d;if(b>=B-2)top=Math.max(top,d)}else{str+=0.3*d;low+=d}if(d>=3)nb++}}str+=hf}
+ this.refL=Math.max(lev,(this.refL||0)*0.99815);
+ this.h.push({t,e,lev,str,nb,hf,top,all,sf,low});if(this.h.length>80)this.h.shift();this.lev.push(lev);if(this.lev.length>2200)this.lev.shift();
  if(++this.k%40===0){const q=Float32Array.from(this.lev).sort();this.amb=Math.max(0.0005,q[Math.floor(q.length*0.1)])}
- this.cur=lev;const n=this.h.length;if(n<16)return null;const i=n-5,c=this.h[i],v=c.str;if(!((c.hf>=(this.thr||7)&&c.top>=(this.topMin||4))||(c.nb>=4&&c.all>=18)))return null;
- for(let j=i-4;j<=i+4;j++)if(j!==i&&this.h[j].str>v)return null;
- let pk=0;for(let j=i-1;j<n;j++)pk=Math.max(pk,this.h[j].lev);const weak=pk<g;if(weak&&pk<Math.max(0.004,this.amb*1.5))return null;
+ this.cur=lev;const n=this.h.length;if(n<16)return null;const i=n-5,c=this.h[i],v=c.str;
+ /* A soft strum inside a ringing chord (an up-strum right after a down) may not lift whole frequency bands enough to count as a
+    strum on its own. It still shows as a clear peak of new sound (flux) over what has been coming in for the last ~0.3 s.
+    Such peaks go out as "weak": the caller only counts them where a strum is expected, never on an air swing. */
+ const fx=()=>{let pk=true;for(let j=i-3;j<=i+3;j++)if(j!==i&&(j<i?this.h[j].sf>c.sf:this.h[j].sf>=c.sf)){pk=false;break}if(!pk)return null;
+  const bg=[];for(let j=Math.max(0,i-60);j<i-8;j++)bg.push(this.h[j].sf);bg.sort((a,b)=>a-b);const fl=c.sf-(bg[bg.length>>1]||0);if(fl<(this.fluxMin||1)||c.t-this.last<0.08||c.t-(this.lastF||-9)<0.08)return null;
+  let tt=c.t;for(let j=i-1;j>=i-3;j--){if(this.h[j].sf>=c.sf*0.5)tt=this.h[j].t;else break}this.lastF=c.t;return{t:tt+(this.fluxOff||0),s:0,lev:c.lev,hf:c.hf,weak:true,flux:fl}};
+ if(!((c.hf>=(this.thr||7)&&c.top>=(this.topMin||4))||(c.nb>=4&&c.all>=18)))return fx();
+ /* low: how much rose under 1.4 kHz (where the strings' own notes are). Passed on for callers; requiring it here was tested and cost
+    real strums, and the phone's click is handled by score.js, which learns the click from the count-in bar. */
+ let lowMx=0;for(let j=i-1;j<=i+1;j++)lowMx=Math.max(lowMx,this.h[j].low);if(this.lowMin&&lowMx<this.lowMin)return fx();
+ for(let j=i-4;j<=i+4;j++)if(j!==i&&this.h[j].str>v)return fx();
+ let pk=0;for(let j=i-1;j<n;j++)pk=Math.max(pk,this.h[j].lev);const weak=pk<g;if(weak&&pk<Math.max(0.004,this.amb*1.5))return fx();
  let tt=c.t;for(let j=i-1;j>=i-4;j--){if(this.h[j].str>=v*0.5)tt=this.h[j].t;else break}
- if(tt-this.last<0.08)return null;this.last=tt;return{t:tt,s:v,lev:pk,hf:c.hf,weak};};
+ if(tt-this.last<0.08)return null;this.last=tt;return{t:tt,s:v,lev:pk,hf:c.hf,low:lowMx,weak};};
 let det=null;
 L.gate=()=>det?det.gate():0.012;L.ambient=()=>det?det.amb:0;L.Det=Det;
 function step(a){if(!det||det.sr!==sr)det=new Det(sr);det.strum=L.strum||0;det.cal=!!L.cal;det.soft=!!L.soft;const o=det.push(slice(a,N),(a+N/2)/sr);emit("level",{lev:det.cur,gate:det.gate()});if(o){if(o.weak)emit("weak",o);else{L.count=(L.count||0)+1;emit("onset",o)}}}
