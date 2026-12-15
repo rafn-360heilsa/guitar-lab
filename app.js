@@ -312,20 +312,22 @@ function doctorBlock(el,cfg,done){const name=cfg.chord,F=CH[name],idx=F.map((s,i
  function ready(){st.fill(null);draw("Hold the chord. I'll check one string at a time.");setCTA(micCapable()?"I'm holding it: listen":"All strings ring",micCapable()?start:()=>result([]),{sec:micCapable()?"Skip for today":"Some strings are dead",secFn:micCapable()?()=>{stop();done({skip:true})}:()=>{draw("Pluck one string at a time, find the dead one, and fix that finger. Then try again.");setCTA("All strings ring now",()=>result([]),{sec:"Move on",secFn:()=>done({pass:false})})}})}
  let unO=null;
  function stop(){alive=false;clearInterval(timer);unO&&unO();unO=null;if(L){L.soft=false;L.cal=false}activeStop=null}
- async function start(){if(!(await micReady({noSetup:true}))){ready();return}alive=true;L.soft=true;L.cal=true;const bad=[];let k=0,hist=[],phase=0,t0=0,pre=null,a=null,stopMeter=null,heard=false,att=0,asked=0,ref=0,refT=0;
-  unO&&unO();unO=L.on_("onset",()=>{heard=true});
+ /* Listening: live.js StringCheck (PluckDet, the tested single-note listener) hears only the two notes the asked string can make,
+    its chord note and its open note. Tested end to end in test/chordcheck.js on recorded guitar notes through a simulated phone. */
+ async function start(){if(!(await micReady({noSetup:true}))){ready();return}alive=true;L.soft=true;L.cal=true;const bad=[];let k=0,stopMeter=null,att=0,asked=0,plucked=0;
+  const sc=new L.StringCheck(F.map((s,i)=>s[0]>=0?freq(i):null),E.OPEN);
+  unO&&unO();const offs=[L.on_("onset",o=>{plucked=E.now();sc.trigger(o.t)}),L.on_("weak",o=>{if(!o.flux)sc.trigger(o.t)})];unO=()=>offs.forEach(f=>f());
   const halt=()=>{stop();stopMeter&&stopMeter();stopMeter=null};
-  const ask=again=>{st[idx[k]]="cur";draw(again?`That didn't ring. Pluck the ${STRN[idx[k]].split(" ")[0]} string once more`:`Pluck the ${STRN[idx[k]]} string`);stopMeter&&stopMeter();stopMeter=meter(el.querySelector("[data-mt]"));hist=[];phase=0;heard=false;asked=E.now();
-   setCTA("Stop",()=>{halt();ready()},{cls:"stop",sec:"I plucked it: no sound",secFn:()=>next(false,"dead")})};ask();
+  const ask=again=>{st[idx[k]]="cur";draw(again?`That didn't ring. Pluck the ${STRN[idx[k]].split(" ")[0]} string once more`:`Pluck the ${STRN[idx[k]]} string`);stopMeter&&stopMeter();stopMeter=meter(el.querySelector("[data-mt]"));asked=E.now();plucked=0;
+   /* "Hear it" plays the chord from the speaker: don't take that for his playing */
+   const h=el.querySelector("[data-h]");if(h)h.onclick=()=>{E.strum(CH,name,0);sc.ask(idx[k],L.clock()+2.5)};
+   sc.ask(idx[k],L.clock());setCTA("Stop",()=>{halt();ready()},{cls:"stop",sec:"I plucked it: no sound",secFn:()=>next(false,"dead")})};ask();
   activeStop=halt;
   const next=(ok,kind)=>{st[idx[k]]=ok?"ok":"bad";if(!ok)bad.push([idx[k],kind]);k++;att=0;if(k>=idx.length){halt();result(bad)}else ask()};
-  timer=setInterval(()=>{if(!alive)return;const i=idx[k],fs=[freq(i)];if(F[i][0]>0)fs.push(E.OPEN[i]);const p=L.probe(fs);if(!p)return;hist.push(p);if(hist.length>14)hist.shift();
-   const floor=Math.pow(L.gate()*0.5,2)*1024*1024*0.5;
-   if(phase===0){if(hist.length<8){heard=false;return}const old=hist[hist.length-7];if(heard||(p.tot>old.tot*2&&p.tot>floor)){phase=1;t0=p.t;pre=old;heard=false}
-    else if(asked&&E.now()-asked>7){asked=0;const cu=el.querySelector("[data-cue]");if(cu)cu.innerHTML=`I can't hear the ${STRN[i].split(" ")[0]} string.<br><span style="font-size:17px;font-weight:500">Pluck it harder. If it makes no sound, tap the link below.</span>`}}
-   else if(phase===1){if(p.t-t0>=0.36){a=p;phase=2}}
-   else if(p.t-t0>=0.8){if(a.tot<Math.max(floor*4,refT*0.003)){phase=0;heard=false;return}refT=Math.max(refT,a.tot);const rose=a.e[0]>pre.e[0]*4&&a.e[0]>a.tot*0.04&&a.e[0]>ref*0.01,sust=p.e[0]>a.e[0]*0.015,open=fs.length>1&&a.e[1]>pre.e[1]*4&&a.e[1]>a.e[0]*2&&a.e[1]>a.tot*0.04&&p.e[1]>a.e[1]*0.015;
-    if(open)next(false,"open");else if(rose&&sust){ref=Math.max(ref,a.e[0]);next(true)}else if(att<1){att++;ask(true)}else next(false,"dead")}},40)}
+  timer=setInterval(()=>{if(!alive||!L.on)return;let ev=[];try{ev=sc.tick(L.clock(),L.spec)}catch(e){return}const i=idx[k];
+   for(const r of ev){if(r.kind==="ok"){next(true);return}if(r.kind==="open"){next(false,"open");return}
+    if(r.kind==="dead"){if(att<1){att++;ask(true)}else next(false,"dead");return}}
+   if(asked&&!plucked&&E.now()-asked>7){asked=0;const cu=el.querySelector("[data-cue]");if(cu)cu.innerHTML=`I can't hear the ${STRN[i].split(" ")[0]} string.<br><span style="font-size:17px;font-weight:500">Pluck it harder. If it makes no sound, tap the link below.</span>`}},40)}
  function result(bad){tries++;stop();const ok=!bad.length;if(ok){S.chords[name]={d:today()};save();speak("Clean chord.")}
   draw(ok?"":"");el.querySelector("[data-cue]").outerHTML=`<div class="verdict ${ok?"pass":"fail"}" style="padding:0"><div class="big">${ok?"Every string rings":bad.length===1?"One string to fix":bad.length+" strings to fix"}</div></div>${ok?"":`<p class="line" style="text-align:center;margin-top:8px">${esc(fix(bad[0][0],bad[0][1]))}</p>`}`;
   if(bad.length>1){const fl=el.querySelector(".verdict + p.line")||el.querySelector(".verdict");fl.insertAdjacentHTML("afterend",`<p class="small mute" style="text-align:center">Also: ${bad.slice(1).map(b=>esc(STRN[b[0]].split(" ")[0])+" string "+(b[1]==="open"?"sounding open":"not ringing")).join(", ")}.</p>`)}

@@ -3,7 +3,7 @@
 (()=>{
 /* The phone can hold an old copy of one file and a new copy of another for a few minutes after an update (it happened on 5 Dec:
    new levels with an old app.js, and the first lesson did nothing). If the pieces don't match, reload once to fetch them all fresh. */
-const NEED=13;if(!window.GKLearn||!window.GKV||!window.GK||window.GK.V!==NEED){let tried=false;try{tried=sessionStorage.getItem("gkfix")==String(NEED);sessionStorage.setItem("gkfix",String(NEED))}catch(e){}
+const NEED=14;if(!window.GKLearn||!window.GKV||!window.GK||window.GK.V!==NEED){let tried=false;try{tried=sessionStorage.getItem("gkfix")==String(NEED);sessionStorage.setItem("gkfix",String(NEED))}catch(e){}
  if(!tried){location.replace(location.pathname+"?u="+Date.now()+location.hash);return}
  document.getElementById("view").innerHTML='<div style="padding:24px;text-align:center;font-weight:800"><p>Appið er að uppfæra sig. Lokaðu því alveg og opnaðu aftur eftir smástund.</p><button onclick="location.reload()" style="min-height:60px;padding:0 24px;border-radius:18px;background:#ff6b2c;color:#fff;font:inherit">↻ Reyna aftur</button></div>';return}
 const E=window.GLE,L=window.GLL,{STR,NOTE,IS,TUNES,LEVELS,T}=window.GK,$=s=>document.querySelector(s);
@@ -245,6 +245,33 @@ function play(i){const lv=LEVELS[i];if(!lv||!open(i)){location.hash="";return}st
   const prevStop=stopLevel;stopLevel=()=>{on=false;clearInterval(iv);unH&&unH();unH=null;prevStop&&prevStop()}}
 
  /* notes one at a time: the game waits for the right note */
+ /* one-finger chord (research: small C and small G7 first, thumb strum): first every string on its own while the finger holds the chord,
+    so the mic can say which string didn't ring (live.js StringCheck, tested in test/chordcheck.js); then strum it with the thumb */
+ function chordGame(){const c=lv.ch,idx=c.str,want=E.OPEN.map((f,s)=>idx.includes(s)?f*Math.pow(2,(c.dot[0]===s?c.dot[1]:0)/12):null);
+  let k=0,miss=0,help=false,sc=null,iv=0,offs=[],idleT=0;const N=idx.length,wrongAt=new Array(N).fill(0),why={open:0,dead:0};
+  const neck=o=>neckSVG(Object.assign({dots:[c.dot]},o));
+  /* 9 s with nothing heard: show the finger and say it again; 9 s more: a skip button (a string so muted that it makes no sound at all can't be heard) */
+  const idle=()=>{clearTimeout(idleT);altBtn("");idleT=setTimeout(()=>{if(!alive)return;help=true;stage.innerHTML=neck({lit:[idx[k]],dot:c.dot,thumb:true});V.replay();
+   idleT=setTimeout(()=>{if(alive&&k<N)altBtn("⏭",()=>{altBtn("");wrong("dead",true)})},9000);timers.push(idleT)},9000);timers.push(idleT)};
+  const ask=(wait)=>{const si=idx[k];prog(k,N);stage.innerHTML=neck({lit:[si],thumb:k<1||help,dot:help?c.dot:null});say("👍",si);if(sc)sc.ask(si,L.clock()+(wait||0));idle()};
+  const right=()=>{wiggle(stage,idx[k]);good();k++;help=false;if(k>=N){prog(N,N);clearTimeout(idleT);after(strum,600)}else after(()=>ask(0.1),450)};
+  /* the open note rang (finger not pressing) or nothing rang on (finger leaning on the string): show the finger and pluck that string again */
+  const wrong=(kind,skip)=>{miss++;wrongAt[k]++;why[kind]++;/* three tries on one string is enough for a 6-year-old: move on, the parents' report says which string */if(wrongAt[k]>=3||skip){clearTimeout(idleT);altBtn("");huh();k++;help=false;if(k>=N){prog(N,N);clearTimeout(idleT);after(strum,600)}else after(()=>ask(0.1),700);return}huh();V.say("aftur",oops,8);help=true;say("🔄",idx[k]);stage.innerHTML=neck({lit:[idx[k]],dot:c.dot,thumb:true});stage.classList.remove("shake");void stage.offsetWidth;stage.classList.add("shake");if(sc)sc.ask(idx[k],L.clock()+0.5);idle()};
+  function strum(){un&&un();un=null;clearInterval(iv);altBtn("");const M=4;let n=0,last=-9;const stones=()=>`<div class="stones">${new Array(M).fill(0).map((_,j)=>`<i class="${j<n?"hit":""}"></i>`).join("")}</div>`;
+   stage.innerHTML=neck({lit:idx,thumb:false})+stones();say("👍 🎶");V.say("plokka",null,90);
+   const hit=()=>{n++;stage.innerHTML=neck({lit:idx})+stones();idx.forEach(si=>wiggle(stage,si));hop();if(n>=M){ding();after(done,700)}};
+   /* a strum: the chord's own notes must gain energy and ring on (PluckDet), so ringing strings beating against each other are not counted.
+      While the chord still rings a new strum often shows only as a "weak" (spectral flux) event, so those start a check too. */
+   if(mic){const pd=new L.PluckDet(idx.map(si=>want[si]),{explain:0.25}),trg=o=>pd.trigger(o.t),offs=[L.on_("onset",trg),L.on_("weak",trg)];
+    const iv2=setInterval(()=>{if(!alive||!L.on)return;let rs=[];try{rs=pd.tick(L.clock(),L.spec)}catch(e){return}rs.forEach(r=>{if(deafAt(r.t0)||r.t0-last<0.5)return;last=r.t0;hit()})},40);
+    un=()=>{offs.forEach(g=>g());clearInterval(iv2)}}else btn("✓",hit)}
+  function done(){un&&un();un=null;const fx=[];if(why.open)fx.push(`Opni strengurinn heyrðist ${why.open} sinnum: fingurinn ýtti ekki nógu fast niður.`);if(why.dead)fx.push(`Strengur hljómaði ekki ${why.dead} sinnum: líklega lá fingur á honum.`);
+   finish(starsFor(miss,0,2),"",mic?`<div class="rep"><div class="dots">${idx.map((si,j)=>`<span class="${wrongAt[j]?"so":"ok"}" style="--c:${STR[si].col}">${esc(STR[si].n)}</span>`).join("")}</div>${parentNote(`${esc(lv.t)}: hver strengur fyrir sig. ${wrongAt.filter(x=>!x).length} af ${N} hljómuðu í fyrstu tilraun. ${fx.join(" ")} ★★★ = engin villa · ★★ = 2 eða færri.<br><br>Hljóðneminn heyrir hvort hver strengur hljómar rétt, opinn eða alls ekki. Létt suð getur samt talist rétt.`)}</div>`:NOMIC)}
+  stage.innerHTML=neck({dot:c.dot,lit:idx});say(lv.say||"☝️");prog(0,N);
+  btn("▶",async()=>{const ok=await startMic();if(!alive)return;if(!ok){ask();btn("✓",right);return}btn("");sc=new L.StringCheck(want,E.OPEN);
+   const offA=[L.on_("onset",o=>sc.trigger(o.t)),L.on_("weak",o=>{if(!o.flux)sc.trigger(o.t)})];clearInterval(iv);iv=setInterval(()=>{if(!alive||!L.on)return;let ev=[];try{ev=sc.tick(L.clock(),L.spec)}catch(e){return}
+    for(const r of ev){if(deafAt(r.t0))continue;if(r.kind==="ok"){right();return}wrong(r.kind);return}},40);un=()=>{offA.forEach(f=>f());clearInterval(iv)};ask();V.say("plokka",null,90)})}
+
  function noteGame(tune,isSong){const N=tune.length,set=[...new Set(tune.map(x=>x[0]))];let k=0,miss=0,listening=false,wrongAt=new Array(N).fill(0);
   const ribbon=()=>{$("#ribbon").innerHTML=`<div class="rib">${tune.slice(k,k+7).map((x,j)=>{const [s,f]=NOTE[x[0]];return `<span class="nb ${j===0?"cur":""}" style="--c:${STR[s].col}">${f}<small>${IS[x[0]]}</small></span>`}).join("")}</div>`};
   const show=()=>{const [s,f]=NOTE[tune[k][0]];prog(k,N);stage.innerHTML=neckSVG({lit:[s],dot:[s,f]});ribbon();say(f===0?"🖐️ 0":`☝️ ${f}`,s)};
@@ -257,7 +284,7 @@ function play(i){const lv=LEVELS[i];if(!lv||!open(i)){location.hash="";return}st
   intro()}
 
  const P={stage,say,btn,altBtn,prog,good,huh,after,finish,alive:()=>alive,setUn:f=>{un&&un();un=f||null}};
- if(lv.kind==="lesson")LRN.lesson(lv,P);else if(lv.kind==="tuner")LRN.tuner(P);else if(lv.kind==="any")anyGame();else if(lv.kind==="strings")stringGame();else if(lv.kind==="beat")beatGame();else if(lv.kind==="notes")noteGame(T(lv.seq),false);else if(lv.kind==="jam")jamGame();else if(TUNES[lv.tune])laneGame(TUNES[lv.tune]);else{say("Þetta borð vantar. Farðu á kortið og reyndu aftur.");btn("Kort",()=>{location.hash=""})}}
+ if(lv.kind==="lesson")LRN.lesson(lv,P);else if(lv.kind==="tuner")LRN.tuner(P);else if(lv.kind==="any")anyGame();else if(lv.kind==="strings")stringGame();else if(lv.kind==="beat")beatGame();else if(lv.kind==="notes")noteGame(T(lv.seq),false);else if(lv.kind==="jam")jamGame();else if(lv.kind==="chord")chordGame();else if(TUNES[lv.tune])laneGame(TUNES[lv.tune]);else{say("Þetta borð vantar. Farðu á kortið og reyndu aftur.");btn("Kort",()=>{location.hash=""})}}
 
 /* ---------- tuner (for the parent) ---------- */
 function tunerWidget(el,o){o=o||{};const NAMES=["E","A","D","G","H","E"],NUM=[6,5,4,3,2,1],FULL=["djúpa E","A","D","G","H","háa E"],OPEN=E.OPEN;

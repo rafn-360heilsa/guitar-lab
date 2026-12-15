@@ -232,7 +232,38 @@ PluckDet.prototype.judge=function(t0,spec,sh,next){const o=this.o,pd={t0};this.l
  const most=nPk>=Math.max(3,Math.ceil(0.6*nM)),susMax=(pk>=0.92&&nPk>=3)||most?0.98:0.9,rest=ex>=o.explain&&sus>=o.sustain&&(pk>=o.peaky||most)&&(nPk>=2||pure),still=crowd||(sus<=susMax&&p2.tot<=1.15*p1.tot);
  if(rest&&!still)this.swell=true;
  return rest&&still?info:null};
-L.specOf=specOf;L.PluckDet=PluckDet;L.spec=(n,tEnd)=>{const dec=Math.max(1,Math.round(sr/12000)),end=tEnd==null?writeAbs:Math.min(writeAbs,Math.round(tEnd*sr));return specOf(slice(end-n*dec,n*dec),sr,n)};L.clock=()=>writeAbs/sr;
+/* ---------- one string at a time inside a held chord (the chord check in both apps) ----------
+   want[i]: the note string i should sound with the chord held (Hz), null when the string is not played; open[i]: that open string's note.
+   The player holds the chord and plucks the string asked for (ask). Each answer comes from PluckDet, the same tested single-note listener
+   the kids' games use, listening only for the two notes that string can make: its chord note and its open note.
+   (Listening for every note of the chord at once fails: in open chords most notes come twice, an octave apart, and through a phone the
+   low copy's own harmonics are mostly gone, so the A string's C in a C chord is taken for the B string's C an octave up.)
+   Answers: "ok" the asked string rang with its chord note, "open" it rang with its open note (the finger isn't pressing it down),
+   "dead" something was plucked but no note rang on (a finger leaning on the string, or not pressed hard enough).
+   An attack only counts as "dead" when its first moment sat on that string's notes (pitched): knocks, claps and voices are ignored.
+   A string so muted that it makes no pitched sound at all can't be told from a knock, so the apps keep a "no sound" way out. */
+function StringCheck(want,open,o){this.want=want;this.open=open;this.o=Object.assign({wait:1.1,ring:0.02,pitch:1.8},o||{});this.cur=-1;this.from=0;this.att=[];this.pd=null}
+StringCheck.prototype.ask=function(s,t){const w=this.want[s],op=this.open[s];this.cur=s;this.from=t;this.att=[];this.held=[];this.kinds=["ok"];const c=[w];
+ if(Math.abs(w/op-1)>0.01){c.push(op);this.kinds.push("open")}this.pd=new PluckDet(c)};
+StringCheck.prototype.trigger=function(t){if(!this.pd)return;this.pd.trigger(t);const a=this.att;if(t>=this.from-0.05&&(!a.length||t-a[a.length-1]>0.3))a.push(t)};
+StringCheck.prototype.tick=function(t,spec){if(!this.pd)return[];const out=[],pd=this.pd;this.held=this.held||[];
+ pd.tick(t,spec).forEach(r=>{if(r.t0<this.from-0.1)return;this.att=this.att.filter(a=>Math.abs(a-r.t0)>0.3);this.held.push(r)});
+ /* Does it ring on? PluckDet's own "still there" look is at a third of a second and counts the other strings of the chord ringing at the same
+    pitches, so a string that a finger stops after a few hundredths of a second can pass it. So look again at 0.6 s: of what the note added
+    at the attack (each harmonic over its level just before), how much is still there over that level. */
+ this.held=this.held.filter(r=>{if(t<r.t0+0.62)return true;const pre=pd.feat(spec(2048,r.t0-0.04)).eh[r.i],a=pd.feat(spec(2048,r.t0+0.17)).eh[r.i],b=pd.feat(spec(2048,r.t0+0.6)).eh[r.i];
+  let ga=0,gb=0;pre.forEach((v,h)=>{ga+=Math.max(0,a[h]-v);gb+=Math.max(0,b[h]-v)});r.ring=ga>0?gb/ga:0;
+  out.push({kind:r.ring>=this.o.ring?this.kinds[r.i]:"dead",t0:r.t0,info:r});return false});
+ /* an attack that no note came out of within about a second: the string was plucked but didn't ring */
+ this.att=this.att.filter(a=>{if(t-a>this.o.wait){const p=this.pitched(a,spec);if(p>=this.o.pitch)out.push({kind:"dead",t0:a,pitch:p});return false}return true});return out};
+/* How much of what appeared at an attack sits on the asked string's harmonics (chord note or open note), in the first 85 ms.
+   A string a finger is lying on still sounds its note for a moment; a knock, a clap, a voice or a hiss spreads over everything. */
+StringCheck.prototype.pitched=function(a,spec){const pd=this.pd,p0=spec(1024,a-0.012),p1=spec(1024,a+0.075),P0=p0.P,P1=p1.P,hz=p1.hz,lo=Math.floor(70/hz),hi=Math.min(P1.length-2,Math.floor(2000/hz));
+ let tot=0;for(let k=lo;k<hi;k++)tot+=Math.max(0,P1[k]-P0[k]);if(tot<=0)return 0;const on=new Uint8Array(P1.length);
+ pd.c.forEach(f0=>{for(let h=1;f0*h<2000;h++){const k=Math.round(f0*h/hz);for(let q=k-1;q<=k+1;q++)if(q>=lo&&q<hi)on[q]=1}});
+ let g=0,nb=0;for(let k=lo;k<hi;k++)if(on[k]){g+=Math.max(0,P1[k]-P0[k]);nb++}
+ /* scaled by the share of bins that were looked at, so 1 = what spread-out noise would give */return g/tot/Math.max(0.05,nb/(hi-lo))};
+L.specOf=specOf;L.PluckDet=PluckDet;L.StringCheck=StringCheck;L.spec=(n,tEnd)=>{const dec=Math.max(1,Math.round(sr/12000)),end=tEnd==null?writeAbs:Math.min(writeAbs,Math.round(tEnd*sr));return specOf(slice(end-n*dec,n*dec),sr,n)};L.clock=()=>writeAbs/sr;
 L._emit=emit;
 L.ensure=async()=>{if(L.on&&L.health==="ok"&&!trackEnded())return true;if(L.on||stream)await L.restart();else await L.start();return true};
 root.GLL=L;

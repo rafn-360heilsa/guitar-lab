@@ -41,11 +41,15 @@ const LEVELS=[
  {id:"bjollur",t:"Jólabjöllur",ic:"🔔",kind:"song",tune:"bjollur",bpm:110,st:["🦌","hreindýr"]},
  {g:"Meira",gi:"➕",id:"ga",t:"Strengur 3",ic:"🟢",kind:"notes",seq:"G3 A3 G3 A3 B3 A3 G3 G3 A3 B3 C4 B3 A3 G3",say:"G A",st:["🐕","hundur"]},
  {id:"abcd",t:"ABCD lagið",ic:"🔤",kind:"song",tune:"abcd",bpm:100,st:["🐈","köttur"]},
+ /* one-finger chords, strummed with the thumb (research: Fender, Native Ground, Heartwood Guitar): small C = string 2 fret 1, strum strings 1-3;
+    small G7 = string 1 fret 1, strum strings 1-4. ch.dot = [string index, fret], ch.str = the strings that are played */
+ {g:"Hljómar",gi:"🎶",id:"litlic",t:"Litli C",ic:"☝️",kind:"chord",ch:{dot:[4,1],str:[3,4,5]},say:"☝️ C",st:["🐞","maríuhæna"]},
+ {id:"litlig7",t:"Litli G7",ic:"✌️",kind:"chord",ch:{dot:[5,1],str:[2,3,4,5]},say:"☝️ G7",st:["🐝","býfluga"]},
  {g:"Jól",gi:"🎄",id:"jola1",t:"Jólasveinar 1",ic:"🎅",kind:"song",tune:"jola1",bpm:70,free:true,st:["🧦","jólasokkur"]},
  {id:"jola",t:"Jólasveinar ganga um gólf",ic:"⭐",kind:"song",tune:"jola",bpm:70,st:["🎄","jólatré"]},
  {g:"Frjálst",gi:"🎉",id:"jam",t:"Frjálst spil",ic:"🎉",kind:"jam",free:true,st:["🦄","einhyrningur"]},
  /* not on the path: opened from the card at the top of the map */
  {id:"stilla",t:"Stilla gítarinn",ic:"🎚️",kind:"tuner",hide:true,st:["🦜","páfagaukur"]}];
 /* V must match NEED in app.js: bump both together whenever data.js, learn.js and app.js change in a way that needs each other */
-root.GK={STR,NOTE,IS,TUNES,LEVELS,T,V:13};
+root.GK={STR,NOTE,IS,TUNES,LEVELS,T,V:14};
 })(window);
