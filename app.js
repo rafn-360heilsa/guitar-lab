@@ -853,6 +853,7 @@ function solo(fn){soloOn=true;mode(true);$("#segs").innerHTML="";$("#prev").styl
 function back(h){stopAll();soloOn=false;if(location.hash==="#"+h)route();else location.hash=h}
 
 /* ---------- tuner + more ---------- */
+function singView(){nav("sing");mode(false);setCTA(null);GLV.singView(view)}
 function tunerView(){nav("tuner");mode(false);setCTA(null);view.innerHTML=`<h1>Tuner</h1><div id="tw" style="margin-top:10px"></div>`;activeStop=tunerWidget($("#tw"))}
 function moreView(){nav("more");mode(false);setCTA(null);const all=Object.keys(CH),sk=streak(),nr=nextRung(),rungN=RUNGS.filter(r=>S.rung[r.id]).length,heart=window.GLM?SONGS.filter(s=>GLM.learned(s.id)).length:0,chk=Object.keys(S.chords||{}).length;
  const wk=[...Array(7)].map((_,k)=>{const d=new Date();d.setDate(d.getDate()-6+k);const key=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");return`<i class="${S.days[key]?"on":""} ${k===6?"td":""}" title="${key}">${d.toLocaleDateString(undefined,{weekday:"narrow"})}</i>`}).join("");
@@ -888,7 +889,9 @@ function renderAcct(){const el=$("[data-acct]");if(!el)return;
 
 /* ---------- routing + start ---------- */
 function route(){stopAll();soloOn=false;setCTA(null);const h=location.hash.slice(1);
- if(h==="session")session();else if(h==="songs")songsView();else if(h.startsWith("song-"))songView(h.slice(5));else if(h==="tuner")tunerView();else if(h==="more")moreView();else if(h==="path")pathView();else if(h==="jam"&&window.GLM)solo(el=>GLM.jamView(el));else todayView();enter()}
+ if(h==="session")session();else if(h==="songs")songsView();else if(h.startsWith("song-"))songView(h.slice(5));else if(h==="tuner")tunerView();else if(h==="sing"&&window.GLV)singView();else if(h==="more")moreView();else if(h==="path")pathView();else if(h==="jam"&&window.GLM)solo(el=>GLM.jamView(el));else todayView();enter()}
+/* sing.js (the voice coach) gets the helpers it needs */
+if(window.GLV)GLV.init({S:()=>S,save,today,esc,IC,setCTA,solo,back,micReady,micCapable,speak,stopAll,L,E,setStop:f=>{activeStop=f}});
 /* musician.js gets the app's helpers it needs */
 if(window.GLM)GLM.init({S:()=>S,save,today,esc,chordSVG,setCTA,resultCTA,solo,back,micReady,speak,toast,stopAll,L,E,playBlock,changesBlock,songTimeline,
  setStop:f=>{activeStop=f},lvlOf:s=>S.paLvl&&S.paLvl[s.id]||songGoal(s),bpmOf:s=>{const lv=S.paLvl&&S.paLvl[s.id]||songGoal(s),st=S.lv[lvKey(s.id,lv)];return st&&st.bpm||startBpm(s,lv)}});

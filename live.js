@@ -2,7 +2,7 @@
 (function(root){
 const E=root.GLE;const L={on:false,lat:0.03,listeners:{onset:[],chord:[],pitch:[],level:[]}};
 const CLICK_LO=1750,CLICK_HI=2050;
-let noise=[];let ctx,src,node,stream,sr,buf,bufLen,writeAbs=0,procAbs=0,prev=null,fluxHist=[],lastOn=-1,chordT=0,pitchT=0,cands=null,capo=0,hold=[];
+let noise=[];let ctx,src,node,stream,sr,buf,bufLen,writeAbs=0,procAbs=0,prev=null,fluxHist=[],lastOn=-1,chordT=0,pitchT=0,vpitchT=0,cands=null,capo=0,hold=[];
 const N=1024,H=256;
 function emit(k,v){(L.listeners[k]||[]).forEach(f=>{try{f(v)}catch(e){}})}
 L.on_=(k,f)=>{(L.listeners[k]=L.listeners[k]||[]).push(f);return()=>{L.listeners[k]=L.listeners[k].filter(g=>g!==f)}};
@@ -63,7 +63,7 @@ function push(d,f){const tn=nowMs();lastData=tn;for(let i=0;i<d.length;i+=16)if(
  if(f!==writeAbs){writeAbs=f;if(procAbs<f-bufLen/2)procAbs=f}
  for(let i=0;i<d.length;i++)buf[(writeAbs+i)%bufLen]=d[i];writeAbs+=d.length;
   while(writeAbs-procAbs>=N){step(procAbs);procAbs+=H}
- const now=writeAbs/sr;if(now-chordT>0.1&&cands){chordT=now;chordFrame()}if(now-pitchT>0.03&&L.listeners.pitch.length){pitchT=now;pitchFrame()}}
+ const now=writeAbs/sr;if(now-chordT>0.1&&cands){chordT=now;chordFrame()}if(now-pitchT>0.03&&L.listeners.pitch.length){pitchT=now;pitchFrame()}if(now-vpitchT>0.03&&L.listeners.vpitch&&L.listeners.vpitch.length){vpitchT=now;vpitchFrame()}}
 function slice(start,n){const x=new Float32Array(n);for(let i=0;i<n;i++)x[i]=buf[((start+i)%bufLen+bufLen)%bufLen];return x}
 /* Strum detector: pure, so it can be tested offline. Feed frames of N samples every H samples.
    A strum is a broadband attack: energy must jump in several frequency bands at once, loud enough to pass the gate.
@@ -141,6 +141,17 @@ function biquad(x,fs,type,fc,Q){const w=2*Math.PI*fc/fs,cs=Math.cos(w),al=Math.s
 function pitchPick(x0,fs){const x=Float32Array.from(x0);biquad(x,fs,"hp",60,0.707);biquad(x,fs,"lp",1400,0.54);biquad(x,fs,"lp",1400,1.31);
  const h=x.subarray(x.length>>1),q=pitchOf(h,fs,150,420);if(q&&q.conf>=0.93&&q.f>165)return q;return pitchOf(x,fs)}
 L.pitchPick=pitchPick;
+/* ---------- singing voice ----------
+   A voice reaches far higher than the guitar's open strings (a low bass about 75 Hz, a high soprano past 1000 Hz), wobbles a little
+   (vibrato) and starts and ends softly, so it has its own reader. 2048 points at about 24 kHz is 85 ms: long enough for two periods
+   of the lowest notes and short enough to follow a sung line. Hum and handling rumble go below 65 Hz; hiss above 2.2 kHz.
+   The guitar reader (pitchPick) is left exactly as it was. */
+function voicePick(x0,fs){const x=Float32Array.from(x0);biquad(x,fs,"hp",65,0.707);biquad(x,fs,"lp",2200,0.54);biquad(x,fs,"lp",2200,1.31);
+ return pitchOf(x,fs,70,1100)}
+L.voicePick=voicePick;
+function vpitchFrame(){const dec=Math.max(1,Math.round(sr/24000)),fs=sr/dec,n=2048;if(writeAbs<n*dec)return;const raw=slice(writeAbs-n*dec,n*dec);const x=new Float32Array(n);let e=0;
+ for(let i=0;i<n;i++){let v=0;for(let j=0;j<dec;j++)v+=raw[i*dec+j];x[i]=v/dec;e+=x[i]*x[i]}
+ const rms=Math.sqrt(e/n);if(rms<0.0015){emit("vpitch",null);return}const p=voicePick(x,fs);emit("vpitch",p?{f:p.f,conf:p.conf,rms,t:writeAbs/sr}:null)}
 /* Latency calibration: play noise ticks through the speaker and time their return through the mic */
 L.calibrate=async()=>{await L.start();L.cal=true;try{const c=E.ac(),times=[],got=[];const off=L.on_("onset",o=>got.push(o.t));
  for(let i=0;i<8;i++){const t=c.currentTime+0.6+i*0.45;times.push(t);const len=Math.floor(c.sampleRate*0.02),b=c.createBuffer(1,len,c.sampleRate),d=b.getChannelData(0);for(let k=0;k<len;k++)d[k]=(Math.random()*2-1)*(1-k/len);const s=c.createBufferSource();s.buffer=b;s.connect(c.destination);s.start(t)}
